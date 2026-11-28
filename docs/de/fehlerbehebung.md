@@ -23,6 +23,8 @@
 | Callback ruft sich nicht selbst erneut auf | Re-Entranz-Schutz | gewollt: ein laufender Handler wird nicht verschachtelt aufgerufen |
 | `ruf: Panik in einem Callback abgefangen: …` | Panik in einer Closure | Fehler in der Closure beheben; die Anwendung läuft weiter |
 | `Gdk-CRITICAL: gdk_surface_thaw_updates: assertion …` (macOS) | Fehler in GTKs macOS-Teil beim Öffnen von Auswahllisten (auch in `gtk4-demo`) | harmlos; RUF blendet die Meldung unter macOS aus |
+| Programm bekommt unter macOS keinen Fokus: Fenster grau, Menüleiste zeigt das vorige Programm, keine Tastatureingaben (macOS 27) | ohne `GtkApplication` meldet niemand das Programm vollständig bei AppKit an | RUF ruft seit 0.4.2 nach `gtk::init` `setActivationPolicy`, `finishLaunching` und `activate` auf |
+| Menükürzel reagieren unter macOS nur auf Control, nicht auf ⌘ | `<Primary>` ist in GTK 4.24 auch unter macOS Control | RUF legt `Ctrl+…` seit 0.4.2 unter macOS ausdrücklich auf die Befehlstaste (`<Meta>`); Control bleibt für Terminal und Code frei |
 | `Gtk-WARNING: GtkGizmo … (slider) reported min width -2` | Fehler im Breeze-GTK-Theme von KDE (Scrollbalken) | harmlos; RUF blendet die Meldung aus |
 | Taskleiste/Startmenü zeigen ein fremdes Symbol oder ordnen das Fenster nicht dem Starter zu (Linux) | Fenster-Klasse (X11 `WM_CLASS`) bzw. App-ID (Wayland) passt nicht zur `.desktop`-Datei | RUF nimmt seit 0.3.1 den Namen der ausführbaren Datei (`mein-programm` → `mein-programm.desktop`); die `.desktop`-Datei so benennen, dazu `StartupWMClass=mein-programm` |
 

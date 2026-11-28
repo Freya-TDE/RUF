@@ -341,10 +341,15 @@ fn radio_group_for(parent: &gtk::Widget, radio: &gtk::CheckButton) {
 
 fn accelerator(key: &KeySpec) -> String {
     let mut accel = String::new();
-    // <Primary> ist Strg unter Linux/Windows und die Befehlstaste unter
-    // macOS – so gilt `Ctrl+…` auf dem Mac als `Cmd+…`.
+    // `Ctrl+…` gilt auf dem Mac als `Cmd+…`. Ausdrücklich `<Meta>` (Befehlstaste):
+    // `<Primary>` ist in GTK 4.24 auch unter macOS Control (⌘Q beendete nicht,
+    // Control+Q schon). Control bleibt so für Terminal und Code frei (^C).
     if key.ctrl {
-        accel.push_str("<Primary>");
+        accel.push_str(if cfg!(target_os = "macos") {
+            "<Meta>"
+        } else {
+            "<Primary>"
+        });
     }
     if key.shift {
         accel.push_str("<Shift>");
@@ -618,6 +623,8 @@ impl Backend for Gtk {
             );
         }
         quiet_frame_timing_warnings();
+        #[cfg(target_os = "macos")]
+        position::activate_app();
         // Reines GTK folgt dem Hell/Dunkel des Systems unter macOS und Windows
         // nicht (und unter Linux nicht überall) – RUF übernimmt das.
         system_scheme::watch(apply_system_scheme);
@@ -3807,6 +3814,31 @@ mod position {
             let _: () = msg_send![ns, setFrameTopLeftPoint: point];
         }
         true
+    }
+
+    /// Meldet das Programm bei AppKit als normales, aktives Programm an. Ohne
+    /// `GtkApplication` tut das niemand: unter macOS 27 blieb das Programm dann
+    /// ohne Fokus (Fenster grau, Menüleiste des vorigen Programms, keine
+    /// Tastatureingaben), obwohl macOS es als vorderstes meldete.
+    pub fn activate_app() {
+        // SAFETY: AppKit im Hauptthread, direkt nach `gtk::init`.
+        unsafe {
+            let app: *mut AnyObject = msg_send![class!(NSApplication), sharedApplication];
+            if app.is_null() {
+                return;
+            }
+            // NSApplicationActivationPolicyRegular
+            let _: bool = msg_send![app, setActivationPolicy: 0isize];
+            // Schließt den Programmstart ab (sonst blieb die Menüleiste beim vorigen
+            // Programm); das übernimmt sonst `GtkApplication`.
+            let _: () = msg_send![app, finishLaunching];
+            let modern: bool = msg_send![app, respondsToSelector: objc2::sel!(activate)];
+            if modern {
+                let _: () = msg_send![app, activate];
+            } else {
+                let _: () = msg_send![app, activateIgnoringOtherApps: true];
+            }
+        }
     }
 
     pub fn get(window: &gtk::Window) -> Option<Point> {
