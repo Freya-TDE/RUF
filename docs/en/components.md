@@ -26,8 +26,8 @@ entries and page titles).
 |---|---|
 | Container | `RnclWindow`, `RnclPanel`, `RnclGroupBox`, `RnclTabView`, `RnclScrollView`, `RnclSplitter` |
 | Standard | `RnclButton`, `RnclLabel` |
-| Eingabe (input) | `RnclTextField`, `RnclTextArea`, `RnclCheckBox`, `RnclRadioButton`, `RnclComboBox`, `RnclListBox`, `RnclSpinBox`, `RnclSlider` |
-| Anzeige (display) | `RnclProgressBar`, `RnclImageBox`, `RnclImageScrollBox` |
+| Input | `RnclTextField`, `RnclTextArea`, `RnclCheckBox`, `RnclRadioButton`, `RnclComboBox`, `RnclListBox`, `RnclSpinBox`, `RnclSlider` |
+| Display | `RnclProgressBar`, `RnclImageBox`, `RnclImageScrollBox` |
 
 Every component has two constructors: `new(&parent, …)` and
 `with_parent(Option<&Widget>, …)` (for registry factories and composite components).
@@ -160,7 +160,7 @@ set width instead of letting it run over the edge; `Elide::None` (default) turns
 
 ## `RnclTextField` – line edit
 
-Native: GTK `GtkEntry` · category *Eingabe* (input)
+Native: GTK `GtkEntry` · category *Input*
 
 ```rust
 let field = RnclTextField::new(&window);
@@ -181,7 +181,7 @@ pass.set_password_mode(true);
 
 ## `RnclCheckBox` – check box
 
-Native: GTK `GtkCheckButton` · category *Eingabe* (input)
+Native: GTK `GtkCheckButton` · category *Input*
 
 ```rust
 let check = RnclCheckBox::new(&window, "Accept terms");
@@ -196,7 +196,7 @@ check.set_checked(true);
 
 ## `RnclRadioButton` – radio button
 
-Native: GTK `GtkCheckButton` · category *Eingabe* (input)
+Native: GTK `GtkCheckButton` · category *Input*
 
 Radio buttons with the same parent are mutually exclusive – for several groups use
 one `RnclGroupBox` (or `RnclPanel`) per group.
@@ -232,7 +232,7 @@ RnclTextField::new(&group).set_position(12, 28);   // the title takes ~20 px at 
 
 ## `RnclTextArea` – multi-line text (memo)
 
-Native: GTK `GtkTextView` · category *Eingabe* (input)
+Native: GTK `GtkTextView` · category *Input*
 
 ```rust
 let notes = RnclTextArea::new(&window);          // default size 240×120
@@ -271,7 +271,7 @@ invalid pattern or colour.
 
 ## `RnclComboBox` – drop-down list
 
-Native: GTK `GtkDropDown` (editable: `GtkEntry` + suggestion list) · category *Eingabe* (input)
+Native: GTK `GtkDropDown` (editable: `GtkEntry` + suggestion list) · category *Input*
 
 ```rust
 let city = RnclComboBox::new(&window);
@@ -291,7 +291,7 @@ city.set_editable(true);                          // allow free text as well
 
 ## `RnclListBox` – list
 
-Native: GTK `GtkListBox` · category *Eingabe* (input)
+Native: GTK `GtkListBox` · category *Input*
 
 ```rust
 let list = RnclListBox::new(&window);             // default size 160×120
@@ -307,7 +307,7 @@ if let Some(t) = list.current_text() { println!("{t}"); }
 
 ## `RnclSpinBox` – number field
 
-Native: GTK `GtkSpinButton` · category *Eingabe* (input) · default range 0…99
+Native: GTK `GtkSpinButton` · category *Input* · default range 0…99
 
 ```rust
 let age = RnclSpinBox::new(&window);
@@ -323,7 +323,7 @@ age.on_value_changed(|v| println!("{v}"));
 
 ## `RnclSlider` – slider
 
-Native: GTK `GtkScale` · category *Eingabe* (input) · default range 0…99, horizontal
+Native: GTK `GtkScale` · category *Input* · default range 0…99, horizontal
 
 ```rust
 let volume = RnclSlider::new(&window);
@@ -339,7 +339,7 @@ volume.set_vertical(true);                        // swap width/height if needed
 
 ## `RnclProgressBar` – progress bar
 
-Native: GTK `GtkProgressBar` · category *Anzeige* (display) · default range 0…100
+Native: GTK `GtkProgressBar` · category *Display* · default range 0…100
 
 ```rust
 let bar = RnclProgressBar::new(&window);
@@ -354,7 +354,7 @@ bar.set_busy(true);                               // "busy" without a percentage
 
 ## `RnclImageBox` – picture
 
-Native: GTK `GtkPicture` · category *Anzeige* (display) · default size 96×96
+Native: GTK `GtkPicture` · category *Display* · default size 96×96
 
 ```rust
 let photo = RnclImageBox::new(&window);
@@ -379,7 +379,7 @@ and are applied once when decoding. `Widget::click()` clicks from code.
 
 ## `RnclImageScrollBox` – picture gallery
 
-Native: GTK `GtkFlowBox` in `GtkScrolledWindow` · category *Anzeige* (display) · default
+Native: GTK `GtkFlowBox` in `GtkScrolledWindow` · category *Display* · default
 size 240×128, grid, thumbnails 96×96, spacing 8, fit `Cover`
 
 The ImageBox continued for several pictures: one row (`Horizontal`), one column

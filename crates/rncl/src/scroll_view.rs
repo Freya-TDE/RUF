@@ -72,7 +72,7 @@ impl RnclScrollView {
             Box::new(Self::with_parent(parent))
         })
         .category("Container")
-        .description("Scrollbarer Bereich für viele Komponenten")
+        .description("Scrollable area for many components")
     }
 }
 
@@ -90,12 +90,12 @@ impl Component for RnclScrollView {
         props.push(PropertyDescriptor::new(
             Self::CONTENT_WIDTH,
             PropertyType::Int,
-            "Mindestbreite des Inhalts",
+            "Minimum width of the content",
         ));
         props.push(PropertyDescriptor::new(
             Self::CONTENT_HEIGHT,
             PropertyType::Int,
-            "Mindesthöhe des Inhalts",
+            "Minimum height of the content",
         ));
         props
     }

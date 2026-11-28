@@ -128,7 +128,7 @@ impl RnclTabView {
             Box::new(tabs)
         })
         .category("Container")
-        .description("Registerkarten mit mehreren Seiten")
+        .description("Tabs with several pages")
         .container(true)
     }
 }
@@ -147,12 +147,12 @@ impl Component for RnclTabView {
         props.push(PropertyDescriptor::new(
             Self::TABS,
             PropertyType::TextList,
-            "Seitentitel",
+            "Page titles",
         ));
         props.push(PropertyDescriptor::new(
             Self::CURRENT_INDEX,
             PropertyType::Int,
-            "Sichtbare Seite",
+            "Visible page",
         ));
         props
     }

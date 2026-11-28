@@ -15,7 +15,7 @@ pub type ComponentFactory = fn(parent: Option<&Widget>) -> Box<dyn Component>;
 #[derive(Clone)]
 pub struct ComponentInfo {
     pub type_name: &'static str,
-    /// Gruppierung in der Designer-Palette, z. B. `"Standard"` oder `"Eingabe"`.
+    /// Gruppierung in der Designer-Palette, z. B. `"Standard"` oder `"Input"`.
     pub category: &'static str,
     pub description: &'static str,
     /// Kann die Komponente andere Komponenten aufnehmen?
@@ -154,7 +154,7 @@ mod tests {
     #[test]
     fn register_and_lookup() {
         let mut r = ComponentRegistry::new();
-        r.register(ComponentInfo::new("B", never).category("Eingabe"))
+        r.register(ComponentInfo::new("B", never).category("Input"))
             .unwrap();
         r.register(ComponentInfo::new("A", never)).unwrap();
         assert_eq!(r.len(), 2);
@@ -162,7 +162,7 @@ mod tests {
             r.iter().map(|i| i.type_name).collect::<Vec<_>>(),
             ["A", "B"]
         );
-        assert_eq!(r.categories(), ["Eingabe", "Standard"]);
+        assert_eq!(r.categories(), ["Input", "Standard"]);
         assert_eq!(
             r.register(ComponentInfo::new("A", never)),
             Err(RegistryError::Duplicate("A"))

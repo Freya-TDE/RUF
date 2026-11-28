@@ -116,8 +116,8 @@ impl RnclComboBox {
         ComponentInfo::new(Self::TYPE_NAME, |parent| {
             Box::new(Self::with_parent(parent))
         })
-        .category("Eingabe")
-        .description("Aufklappbare Auswahlliste")
+        .category("Input")
+        .description("Drop-down list")
     }
 }
 
@@ -133,11 +133,11 @@ impl Component for RnclComboBox {
     fn properties(&self) -> Vec<PropertyDescriptor> {
         let mut props = base::descriptors();
         props.extend(items::descriptors());
-        props.push(text::descriptor("Aktueller Text"));
+        props.push(text::descriptor("Current text"));
         props.push(PropertyDescriptor::new(
             Self::EDITABLE,
             PropertyType::Bool,
-            "Freie Texteingabe erlauben",
+            "Allow free text input",
         ));
         props
     }

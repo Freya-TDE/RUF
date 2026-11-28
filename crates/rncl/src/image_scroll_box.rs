@@ -225,8 +225,8 @@ impl RnclImageScrollBox {
         ComponentInfo::new(Self::TYPE_NAME, |parent| {
             Box::new(Self::with_parent(parent))
         })
-        .category("Anzeige")
-        .description("Bildergalerie: Zeile, Spalte oder Raster, ein Bild auswählbar")
+        .category("Display")
+        .description("Image gallery: row, column or grid, one image selectable")
     }
 }
 
@@ -250,19 +250,19 @@ impl Component for RnclImageScrollBox {
     fn properties(&self) -> Vec<PropertyDescriptor> {
         let mut props = base::descriptors();
         props.extend([
-            PropertyDescriptor::new(IMAGES, PropertyType::TextList, "Bilddateien"),
+            PropertyDescriptor::new(IMAGES, PropertyType::TextList, "Image files"),
             PropertyDescriptor::new(
                 LAYOUT,
                 PropertyType::Text,
-                "Anordnung: Horizontal, Vertical oder Grid",
+                "Arrangement: Horizontal, Vertical or Grid",
             ),
-            PropertyDescriptor::new(THUMB_WIDTH, PropertyType::Int, "Breite der Vorschaubilder"),
-            PropertyDescriptor::new(THUMB_HEIGHT, PropertyType::Int, "Höhe der Vorschaubilder"),
-            PropertyDescriptor::new(SPACING, PropertyType::Int, "Abstand zwischen den Bildern"),
+            PropertyDescriptor::new(THUMB_WIDTH, PropertyType::Int, "Width of the thumbnails"),
+            PropertyDescriptor::new(THUMB_HEIGHT, PropertyType::Int, "Height of the thumbnails"),
+            PropertyDescriptor::new(SPACING, PropertyType::Int, "Spacing between the images"),
             PropertyDescriptor::new(
                 CURRENT_INDEX,
                 PropertyType::Int,
-                "Ausgewähltes Bild (-1 = keins)",
+                "Selected image (-1 = none)",
             ),
         ]);
         props.extend(picture::descriptors());

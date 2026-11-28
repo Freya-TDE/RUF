@@ -66,8 +66,8 @@ impl LabeledField {
         ComponentInfo::new(Self::TYPE_NAME, |parent| {
             Box::new(Self::with_parent(parent, "Feld:"))
         })
-        .category("Eigene")
-        .description("Beschriftetes Eingabefeld")
+        .category("Custom")
+        .description("Labelled input field")
     }
 }
 
@@ -87,12 +87,12 @@ impl Component for LabeledField {
         props.push(PropertyDescriptor::new(
             Self::CAPTION,
             PropertyType::Text,
-            "Beschriftung",
+            "Caption",
         ));
         props.push(PropertyDescriptor::new(
             Self::VALUE,
             PropertyType::Text,
-            "Eingabewert",
+            "Input value",
         ));
         props
     }

@@ -103,7 +103,7 @@ impl Component for RnclXxx {
 - No `unsafe` in components; FFI belongs exclusively in `crates/ruf`.
 - No threads: widgets are `!Send`; everything runs in the GUI thread.
 - Property names are public API for the designer – do not rename them.
-- Description texts short and, like the existing ones, in German (they appear in the designer).
+- Category, component and property descriptions short and in English, like the existing ones (they appear in the designer).
 
 ## Checking
 

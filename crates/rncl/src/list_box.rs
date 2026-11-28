@@ -87,8 +87,8 @@ impl RnclListBox {
         ComponentInfo::new(Self::TYPE_NAME, |parent| {
             Box::new(Self::with_parent(parent))
         })
-        .category("Eingabe")
-        .description("Liste mit auswählbaren Einträgen")
+        .category("Input")
+        .description("List with selectable entries")
     }
 }
 

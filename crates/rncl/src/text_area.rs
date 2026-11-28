@@ -123,8 +123,8 @@ impl RnclTextArea {
         ComponentInfo::new(Self::TYPE_NAME, |parent| {
             Box::new(Self::with_parent(parent))
         })
-        .category("Eingabe")
-        .description("Mehrzeiliges Textfeld (Memo)")
+        .category("Input")
+        .description("Multi-line text field (memo)")
     }
 }
 
@@ -139,21 +139,21 @@ impl Component for RnclTextArea {
 
     fn properties(&self) -> Vec<PropertyDescriptor> {
         let mut props = base::descriptors();
-        props.push(text::descriptor("Inhalt"));
+        props.push(text::descriptor("Content"));
         props.push(PropertyDescriptor::new(
             Self::PLACEHOLDER,
             PropertyType::Text,
-            "Hinweistext bei leerem Feld",
+            "Placeholder text when empty",
         ));
         props.push(PropertyDescriptor::new(
             Self::READ_ONLY,
             PropertyType::Bool,
-            "Nur lesbar",
+            "Read only",
         ));
         props.push(PropertyDescriptor::new(
             Self::MONOSPACE,
             PropertyType::Bool,
-            "Schrift mit fester Zeichenbreite (Code)",
+            "Fixed-width font (code)",
         ));
         props
     }

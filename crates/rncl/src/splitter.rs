@@ -118,7 +118,7 @@ impl RnclSplitter {
             Box::new(Self::with_parent(parent, true))
         })
         .category("Container")
-        .description("Verschiebbarer Teiler zwischen zwei Bereichen")
+        .description("Movable divider between two areas")
     }
 }
 

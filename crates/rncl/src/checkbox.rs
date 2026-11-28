@@ -57,8 +57,8 @@ impl RnclCheckBox {
         ComponentInfo::new(Self::TYPE_NAME, |parent| {
             Box::new(Self::with_parent(parent, Self::TYPE_NAME))
         })
-        .category("Eingabe")
-        .description("Kontrollkästchen für Ja/Nein-Werte")
+        .category("Input")
+        .description("Check box for yes/no values")
     }
 }
 
@@ -73,11 +73,11 @@ impl Component for RnclCheckBox {
 
     fn properties(&self) -> Vec<PropertyDescriptor> {
         let mut props = base::descriptors();
-        props.push(text::descriptor("Beschriftung"));
+        props.push(text::descriptor("Caption"));
         props.push(PropertyDescriptor::new(
             Self::CHECKED,
             PropertyType::Bool,
-            "Ist das Häkchen gesetzt?",
+            "Is the box checked?",
         ));
         props
     }

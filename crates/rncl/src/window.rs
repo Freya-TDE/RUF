@@ -90,7 +90,7 @@ impl RnclWindow {
         // Fenster sind immer Top-Level; ein übergebenes Elternteil wird ignoriert.
         ComponentInfo::new(Self::TYPE_NAME, |_| Box::new(Self::new("Fenster")))
             .category("Container")
-            .description("Top-Level-Fenster, enthält andere Komponenten")
+            .description("Top-level window that contains other components")
             .container(true)
     }
 }
@@ -109,7 +109,7 @@ impl Component for RnclWindow {
         props.push(PropertyDescriptor::new(
             Self::TITLE,
             PropertyType::Text,
-            "Fenstertitel",
+            "Window title",
         ));
         props
     }

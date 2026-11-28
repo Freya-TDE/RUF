@@ -73,8 +73,8 @@ impl RnclProgressBar {
         ComponentInfo::new(Self::TYPE_NAME, |parent| {
             Box::new(Self::with_parent(parent))
         })
-        .category("Anzeige")
-        .description("Fortschrittsbalken")
+        .category("Display")
+        .description("Progress bar")
     }
 }
 

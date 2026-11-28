@@ -71,4 +71,5 @@ RUF/
 └── .agents/skills/            skills for AI assistants
 ```
 
-> Note: doc comments and UI strings in the source code are written in German.
+> Note: doc comments in the source code are written in German; the categories and descriptions of the
+> components (shown in designers such as Freya TDE) are English.

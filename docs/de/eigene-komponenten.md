@@ -42,8 +42,8 @@ impl LabeledField {
 
     pub fn info() -> ComponentInfo {
         ComponentInfo::new(Self::TYPE_NAME, |p| Box::new(Self::with_parent(p, "Feld:")))
-            .category("Eigene")
-            .description("Beschriftetes Eingabefeld")
+            .category("Custom")
+            .description("Labelled input field")
     }
 }
 
@@ -53,7 +53,7 @@ impl Component for LabeledField {
 
     fn properties(&self) -> Vec<PropertyDescriptor> {
         let mut p = base::descriptors();
-        p.push(PropertyDescriptor::new(Self::CAPTION, PropertyType::Text, "Beschriftung"));
+        p.push(PropertyDescriptor::new(Self::CAPTION, PropertyType::Text, "Caption"));
         p
     }
 

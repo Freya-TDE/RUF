@@ -42,7 +42,7 @@ impl RnclGroupBox {
             Box::new(Self::with_parent(parent, "Gruppe"))
         })
         .category("Container")
-        .description("Container mit Rahmen und Titel")
+        .description("Container with frame and title")
         .container(true)
     }
 }
@@ -61,7 +61,7 @@ impl Component for RnclGroupBox {
         props.push(PropertyDescriptor::new(
             Self::TITLE,
             PropertyType::Text,
-            "Titel im Rahmen",
+            "Title in the frame",
         ));
         props
     }

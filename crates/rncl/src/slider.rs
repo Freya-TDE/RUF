@@ -65,8 +65,8 @@ impl RnclSlider {
         ComponentInfo::new(Self::TYPE_NAME, |parent| {
             Box::new(Self::with_parent(parent))
         })
-        .category("Eingabe")
-        .description("Schieberegler für Ganzzahlen")
+        .category("Input")
+        .description("Slider for integers")
     }
 }
 

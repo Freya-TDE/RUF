@@ -26,8 +26,8 @@ Einträge und Seitentitel).
 |---|---|
 | Container | `RnclWindow`, `RnclPanel`, `RnclGroupBox`, `RnclTabView`, `RnclScrollView`, `RnclSplitter` |
 | Standard | `RnclButton`, `RnclLabel` |
-| Eingabe | `RnclTextField`, `RnclTextArea`, `RnclCheckBox`, `RnclRadioButton`, `RnclComboBox`, `RnclListBox`, `RnclSpinBox`, `RnclSlider` |
-| Anzeige | `RnclProgressBar`, `RnclImageBox`, `RnclImageScrollBox` |
+| Input | `RnclTextField`, `RnclTextArea`, `RnclCheckBox`, `RnclRadioButton`, `RnclComboBox`, `RnclListBox`, `RnclSpinBox`, `RnclSlider` |
+| Display | `RnclProgressBar`, `RnclImageBox`, `RnclImageScrollBox` |
 
 Jede Komponente hat zwei Konstruktoren: `new(&eltern, …)` und
 `with_parent(Option<&Widget>, …)` (für Registry-Fabriken und zusammengesetzte Komponenten).
@@ -162,7 +162,7 @@ reiner Text (Tags entfernt, `<br>` wird zum Zeilenumbruch).
 
 ## `RnclTextField` – Eingabefeld
 
-Nativ: GTK `GtkEntry` · Kategorie *Eingabe*
+Nativ: GTK `GtkEntry` · Kategorie *Input*
 
 ```rust
 let field = RnclTextField::new(&window);
@@ -183,7 +183,7 @@ pass.set_password_mode(true);
 
 ## `RnclCheckBox` – Kontrollkästchen
 
-Nativ: GTK `GtkCheckButton` · Kategorie *Eingabe*
+Nativ: GTK `GtkCheckButton` · Kategorie *Input*
 
 ```rust
 let check = RnclCheckBox::new(&window, "AGB akzeptiert");
@@ -198,7 +198,7 @@ check.set_checked(true);
 
 ## `RnclRadioButton` – Optionsfeld
 
-Nativ: GTK `GtkCheckButton` · Kategorie *Eingabe*
+Nativ: GTK `GtkCheckButton` · Kategorie *Input*
 
 Optionsfelder mit demselben Elternteil schließen sich gegenseitig aus – für mehrere
 Gruppen je Gruppe eine `RnclGroupBox` (oder ein `RnclPanel`) verwenden.
@@ -234,7 +234,7 @@ RnclTextField::new(&group).set_position(12, 28);   // Titel belegt oben ca. 20 p
 
 ## `RnclTextArea` – mehrzeiliger Text (Memo)
 
-Nativ: GTK `GtkTextView` · Kategorie *Eingabe*
+Nativ: GTK `GtkTextView` · Kategorie *Input*
 
 ```rust
 let notes = RnclTextArea::new(&window);          // Standardgröße 240×120
@@ -273,7 +273,7 @@ bei ungültigem Muster oder ungültiger Farbe.
 
 ## `RnclComboBox` – Auswahlliste
 
-Nativ: GTK `GtkDropDown` (mit freier Eingabe: `GtkEntry` + Vorschlagsliste) · Kategorie *Eingabe*
+Nativ: GTK `GtkDropDown` (mit freier Eingabe: `GtkEntry` + Vorschlagsliste) · Kategorie *Input*
 
 ```rust
 let city = RnclComboBox::new(&window);
@@ -293,7 +293,7 @@ city.set_editable(true);                           // zusätzlich freie Eingabe
 
 ## `RnclListBox` – Liste
 
-Nativ: GTK `GtkListBox` · Kategorie *Eingabe*
+Nativ: GTK `GtkListBox` · Kategorie *Input*
 
 ```rust
 let list = RnclListBox::new(&window);              // Standardgröße 160×120
@@ -309,7 +309,7 @@ if let Some(t) = list.current_text() { println!("{t}"); }
 
 ## `RnclSpinBox` – Zahlenfeld
 
-Nativ: GTK `GtkSpinButton` · Kategorie *Eingabe* · Standardbereich 0…99
+Nativ: GTK `GtkSpinButton` · Kategorie *Input* · Standardbereich 0…99
 
 ```rust
 let age = RnclSpinBox::new(&window);
@@ -325,7 +325,7 @@ age.on_value_changed(|v| println!("{v}"));
 
 ## `RnclSlider` – Schieberegler
 
-Nativ: GTK `GtkScale` · Kategorie *Eingabe* · Standardbereich 0…99, waagerecht
+Nativ: GTK `GtkScale` · Kategorie *Input* · Standardbereich 0…99, waagerecht
 
 ```rust
 let volume = RnclSlider::new(&window);
@@ -341,7 +341,7 @@ volume.set_vertical(true);                         // Breite/Höhe ggf. tauschen
 
 ## `RnclProgressBar` – Fortschrittsbalken
 
-Nativ: GTK `GtkProgressBar` · Kategorie *Anzeige* · Standardbereich 0…100
+Nativ: GTK `GtkProgressBar` · Kategorie *Display* · Standardbereich 0…100
 
 ```rust
 let bar = RnclProgressBar::new(&window);
@@ -356,7 +356,7 @@ bar.set_busy(true);                                // "beschäftigt" ohne Prozen
 
 ## `RnclImageBox` – Bild
 
-Nativ: GTK `GtkPicture` · Kategorie *Anzeige* · Standardgröße 96×96
+Nativ: GTK `GtkPicture` · Kategorie *Display* · Standardgröße 96×96
 
 ```rust
 let photo = RnclImageBox::new(&window);
@@ -381,7 +381,7 @@ und werden einmal beim Dekodieren angewendet. `Widget::click()` löst einen Klic
 
 ## `RnclImageScrollBox` – Bildergalerie
 
-Nativ: GTK `GtkFlowBox` in `GtkScrolledWindow` · Kategorie *Anzeige* · Standardgröße
+Nativ: GTK `GtkFlowBox` in `GtkScrolledWindow` · Kategorie *Display* · Standardgröße
 240×128, Raster, Vorschau 96×96, Abstand 8, Einpassung `Cover`
 
 Die Fortsetzung der ImageBox für mehrere Bilder: eine Zeile (`Horizontal`), eine Spalte
@@ -467,7 +467,7 @@ scroll.scroll_to(0, 20 * 24);              // Option 20 nach oben holen
 
 ## `RnclCanvas` – Zeichenfläche
 
-Nativ: GTK `GtkDrawingArea` · Kategorie *Anzeige*
+Nativ: GTK `GtkDrawingArea` · Kategorie *Display*
 
 Malt eine Liste von Formen (`ruf::Shape`: Rechteck mit Füllung, Rahmen, Radius,
 gestrichelt; Text; Linie) und meldet Maus und Tastatur – die Grundlage eigener
@@ -516,7 +516,7 @@ Für Tests: `canvas.widget().simulate_mouse(…)` / `simulate_key(…)`.
 
 ## `RnclCodeEditor` – Code-Editor
 
-Nativ: GtkSourceView 5 · Kategorie *Eingabe*
+Nativ: GtkSourceView 5 · Kategorie *Input*
 
 Syntax-Hervorhebung, Zeilennummern, aktuelle Zeile, Einrückung mit Leerzeichen,
 passende Klammern und Marken am Rand. Das Farbschema folgt Hell/Dunkel.
@@ -579,7 +579,7 @@ splitter.on_dragged(move |delta| split.set(split.get() + delta)); // dann neu an
 
 ## `RnclTreeView` – Baumansicht
 
-Nativ: GTK `GtkListBox` mit eingerückten Zeilen · Kategorie *Eingabe*
+Nativ: GTK `GtkListBox` mit eingerückten Zeilen · Kategorie *Input*
 
 ```rust
 let tree = RnclTreeView::new(&window);

@@ -147,8 +147,8 @@ impl RnclImageBox {
         ComponentInfo::new(Self::TYPE_NAME, |parent| {
             Box::new(Self::with_parent(parent))
         })
-        .category("Anzeige")
-        .description("Bild mit Einpassung, Gamma und Deckkraft")
+        .category("Display")
+        .description("Image with fit, gamma and opacity")
     }
 }
 
@@ -166,7 +166,7 @@ impl Component for RnclImageBox {
         props.push(PropertyDescriptor::new(
             FILE,
             PropertyType::Text,
-            "Bilddatei (leer = kein Bild)",
+            "Image file (empty = no image)",
         ));
         props.extend(picture::descriptors());
         props

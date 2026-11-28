@@ -62,8 +62,8 @@ impl RnclRadioButton {
         ComponentInfo::new(Self::TYPE_NAME, |parent| {
             Box::new(Self::with_parent(parent, Self::TYPE_NAME))
         })
-        .category("Eingabe")
-        .description("Optionsfeld – genau eine Option je Gruppe")
+        .category("Input")
+        .description("Radio button – exactly one option per group")
     }
 }
 
@@ -78,11 +78,11 @@ impl Component for RnclRadioButton {
 
     fn properties(&self) -> Vec<PropertyDescriptor> {
         let mut props = base::descriptors();
-        props.push(text::descriptor("Beschriftung"));
+        props.push(text::descriptor("Caption"));
         props.push(PropertyDescriptor::new(
             Self::CHECKED,
             PropertyType::Bool,
-            "Ist die Option ausgewählt?",
+            "Is the option selected?",
         ));
         props
     }

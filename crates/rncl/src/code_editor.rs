@@ -166,8 +166,8 @@ impl RnclCodeEditor {
         ComponentInfo::new(Self::TYPE_NAME, |parent| {
             Box::new(Self::with_parent(parent))
         })
-        .category("Eingabe")
-        .description("Code-Editor mit Hervorhebung, Zeilennummern und Marken")
+        .category("Input")
+        .description("Code editor with highlighting, line numbers and marks")
     }
 }
 
@@ -182,7 +182,7 @@ impl Component for RnclCodeEditor {
 
     fn properties(&self) -> Vec<PropertyDescriptor> {
         let mut props = base::descriptors();
-        props.push(text::descriptor("Quelltext"));
+        props.push(text::descriptor("Source code"));
         props
     }
 

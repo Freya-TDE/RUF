@@ -60,7 +60,7 @@ impl RnclButton {
             Box::new(Self::with_parent(parent, Self::TYPE_NAME))
         })
         .category("Standard")
-        .description("Schaltfläche, die beim Klick eine Aktion auslöst")
+        .description("Button that triggers an action when clicked")
     }
 }
 
@@ -75,7 +75,7 @@ impl Component for RnclButton {
 
     fn properties(&self) -> Vec<PropertyDescriptor> {
         let mut props = base::descriptors();
-        props.push(text::descriptor("Beschriftung"));
+        props.push(text::descriptor("Caption"));
         props
     }
 

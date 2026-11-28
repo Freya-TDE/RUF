@@ -28,11 +28,11 @@ pub(crate) mod items {
 
     pub fn descriptors() -> [PropertyDescriptor; 2] {
         [
-            PropertyDescriptor::new(ITEMS, PropertyType::TextList, "Einträge"),
+            PropertyDescriptor::new(ITEMS, PropertyType::TextList, "Entries"),
             PropertyDescriptor::new(
                 CURRENT_INDEX,
                 PropertyType::Int,
-                "Ausgewählter Eintrag (-1 = keiner)",
+                "Selected entry (-1 = none)",
             ),
         ]
     }
@@ -69,9 +69,9 @@ pub(crate) mod range {
 
     pub fn descriptors() -> [PropertyDescriptor; 3] {
         [
-            PropertyDescriptor::new(VALUE, PropertyType::Int, "Aktueller Wert"),
-            PropertyDescriptor::new(MINIMUM, PropertyType::Int, "Kleinster Wert"),
-            PropertyDescriptor::new(MAXIMUM, PropertyType::Int, "Größter Wert"),
+            PropertyDescriptor::new(VALUE, PropertyType::Int, "Current value"),
+            PropertyDescriptor::new(MINIMUM, PropertyType::Int, "Minimum value"),
+            PropertyDescriptor::new(MAXIMUM, PropertyType::Int, "Maximum value"),
         ]
     }
 
@@ -106,7 +106,7 @@ pub(crate) mod orientation {
     pub const VERTICAL: &str = "vertical";
 
     pub fn descriptor() -> PropertyDescriptor {
-        PropertyDescriptor::new(VERTICAL, PropertyType::Bool, "Senkrechte Ausrichtung")
+        PropertyDescriptor::new(VERTICAL, PropertyType::Bool, "Vertical orientation")
     }
 
     pub fn get(widget: &Widget, name: &str) -> Option<PropertyValue> {
@@ -166,14 +166,14 @@ pub(crate) mod picture {
             PropertyDescriptor::new(
                 FIT,
                 PropertyType::Text,
-                "Einpassung: Contain, Cover, Stretch oder Center",
+                "Fit: Contain, Cover, Stretch or Center",
             ),
             PropertyDescriptor::new(
                 GAMMA,
                 PropertyType::Int,
-                "Gamma in Hundertsteln (100 = unverändert, darüber heller)",
+                "Gamma in hundredths (100 = unchanged, above = brighter)",
             ),
-            PropertyDescriptor::new(OPACITY, PropertyType::Int, "Deckkraft in Prozent"),
+            PropertyDescriptor::new(OPACITY, PropertyType::Int, "Opacity in percent"),
         ]
     }
 

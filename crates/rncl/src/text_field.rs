@@ -79,8 +79,8 @@ impl RnclTextField {
         ComponentInfo::new(Self::TYPE_NAME, |parent| {
             Box::new(Self::with_parent(parent))
         })
-        .category("Eingabe")
-        .description("Einzeiliges Texteingabefeld")
+        .category("Input")
+        .description("Single-line text input")
     }
 }
 
@@ -95,21 +95,21 @@ impl Component for RnclTextField {
 
     fn properties(&self) -> Vec<PropertyDescriptor> {
         let mut props = base::descriptors();
-        props.push(text::descriptor("Eingegebener Text"));
+        props.push(text::descriptor("Entered text"));
         props.push(PropertyDescriptor::new(
             Self::PLACEHOLDER,
             PropertyType::Text,
-            "Hinweistext bei leerem Feld",
+            "Placeholder text when empty",
         ));
         props.push(PropertyDescriptor::new(
             Self::PASSWORD,
             PropertyType::Bool,
-            "Eingabe verdecken (Passwortfeld)",
+            "Hide input (password field)",
         ));
         props.push(PropertyDescriptor::new(
             Self::READ_ONLY,
             PropertyType::Bool,
-            "Nur lesbar",
+            "Read only",
         ));
         props
     }

@@ -56,7 +56,7 @@ impl RnclLabel {
             Box::new(Self::with_parent(parent, Self::TYPE_NAME))
         })
         .category("Standard")
-        .description("Statischer Text")
+        .description("Static text")
     }
 }
 
@@ -71,11 +71,11 @@ impl Component for RnclLabel {
 
     fn properties(&self) -> Vec<PropertyDescriptor> {
         let mut props = base::descriptors();
-        props.push(text::descriptor("Angezeigter Text"));
+        props.push(text::descriptor("Displayed text"));
         props.push(PropertyDescriptor::new(
             Self::WORD_WRAP,
             PropertyType::Bool,
-            "Zeilenumbruch",
+            "Word wrap",
         ));
         props
     }

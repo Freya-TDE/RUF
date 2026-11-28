@@ -66,8 +66,8 @@ impl RnclSpinBox {
         ComponentInfo::new(Self::TYPE_NAME, |parent| {
             Box::new(Self::with_parent(parent))
         })
-        .category("Eingabe")
-        .description("Ganzzahl-Eingabe mit Pfeiltasten")
+        .category("Input")
+        .description("Integer input with arrow buttons")
     }
 }
 
@@ -86,7 +86,7 @@ impl Component for RnclSpinBox {
         props.push(PropertyDescriptor::new(
             Self::READ_ONLY,
             PropertyType::Bool,
-            "Nur lesbar",
+            "Read only",
         ));
         props
     }

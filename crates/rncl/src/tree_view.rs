@@ -83,8 +83,8 @@ impl RnclTreeView {
         ComponentInfo::new(Self::TYPE_NAME, |parent| {
             Box::new(Self::with_parent(parent))
         })
-        .category("Eingabe")
-        .description("Baumansicht mit auf- und zuklappbaren Knoten")
+        .category("Input")
+        .description("Tree view with expandable nodes")
     }
 }
 

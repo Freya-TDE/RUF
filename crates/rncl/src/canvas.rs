@@ -53,8 +53,8 @@ impl RnclCanvas {
         ComponentInfo::new(Self::TYPE_NAME, |parent| {
             Box::new(Self::with_parent(parent))
         })
-        .category("Anzeige")
-        .description("Zeichenfläche für eigene Darstellungen mit Maus und Tastatur")
+        .category("Display")
+        .description("Drawing area for custom content with mouse and keyboard")
     }
 }
 

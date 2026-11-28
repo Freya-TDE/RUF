@@ -124,18 +124,18 @@ pub mod base {
 
     pub fn descriptors() -> Vec<PropertyDescriptor> {
         vec![
-            PropertyDescriptor::new(NAME, Text, "Eindeutiger Bezeichner (objectName)"),
-            PropertyDescriptor::new(X, Int, "Horizontale Position in Pixeln"),
-            PropertyDescriptor::new(Y, Int, "Vertikale Position in Pixeln"),
-            PropertyDescriptor::new(WIDTH, Int, "Breite in Pixeln"),
-            PropertyDescriptor::new(HEIGHT, Int, "Höhe in Pixeln"),
-            PropertyDescriptor::new(VISIBLE, Bool, "Nicht ausgeblendet"),
-            PropertyDescriptor::new(ENABLED, Bool, "Bedienbarkeit"),
-            PropertyDescriptor::new(TOOL_TIP, Text, "Hinweistext bei Mauszeiger"),
+            PropertyDescriptor::new(NAME, Text, "Unique identifier (objectName)"),
+            PropertyDescriptor::new(X, Int, "Horizontal position in pixels"),
+            PropertyDescriptor::new(Y, Int, "Vertical position in pixels"),
+            PropertyDescriptor::new(WIDTH, Int, "Width in pixels"),
+            PropertyDescriptor::new(HEIGHT, Int, "Height in pixels"),
+            PropertyDescriptor::new(VISIBLE, Bool, "Not hidden"),
+            PropertyDescriptor::new(ENABLED, Bool, "Can be operated"),
+            PropertyDescriptor::new(TOOL_TIP, Text, "Tooltip text"),
             PropertyDescriptor::new(
                 STYLE_SHEET,
                 Text,
-                "Gestaltung (CSS-Teilmenge: color, background, font-weight)",
+                "Styling (CSS subset: color, background, font-weight)",
             ),
         ]
     }

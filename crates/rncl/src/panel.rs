@@ -34,7 +34,7 @@ impl RnclPanel {
             Box::new(Self::with_parent(parent))
         })
         .category("Container")
-        .description("Unsichtbarer Container zum Gruppieren von Komponenten")
+        .description("Invisible container for grouping components")
         .container(true)
     }
 }
