@@ -1085,8 +1085,9 @@ impl Widget {
     }
 
     /// Registerkarte: der Anwender hat den Reiter `from` auf den Reiter `to`
-    /// gezogen; die Seite ist beim Aufruf schon verschoben. Macht die Reiter
-    /// ziehbar.
+    /// gezogen – oder hinter die Reiter in der Reiterleiste (dann ist `to` der
+    /// letzte Index); die Seite ist beim Aufruf schon verschoben. Macht die
+    /// Reiter ziehbar.
     pub fn on_tab_moved(&self, f: impl FnMut(i32, i32) + 'static) -> bool {
         core::connect_tab_move(self.id, f)
     }

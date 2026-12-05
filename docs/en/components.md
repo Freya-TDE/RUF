@@ -437,7 +437,8 @@ tabs.on_tab_moved(|from, to| println!("page {from} now at {to}")); // dropped on
 tabs.move_tab(0, 2);                              // without on_tab_moved
 ```
 
-When reordering, the page and its content have already moved when `on_tab_moved` runs.
+When reordering, the page and its content have already moved when `on_tab_moved` runs. A tab dropped in the tab
+bar behind the tabs moves to the end (since 0.4.3); dropped on the page content it stays where it is.
 
 ## `RnclScrollView` – scroll area
 

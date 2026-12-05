@@ -1151,10 +1151,35 @@ impl Backend for Gtk {
                 notebook
                     .connect_notify_local(Some("page"), move |_, _| notify(id, Notify::Changed));
                 // Ein Reiter, der auf der Registerkarte selbst (nicht auf
-                // einem Reiter) landet, bleibt, wo er ist: kein Herauslösen.
+                // einem Reiter) landet, wird nicht herausgelöst. In der
+                // Reiterleiste hinter den Reitern rückt er ans Ende, auf dem
+                // Inhalt der Seite bleibt er, wo er ist.
                 let stay = gtk::DropTarget::new(TabDrag::static_type(), gdk::DragAction::MOVE);
-                stay.connect_drop(|_, _, _, _| {
+                stay.connect_drop(move |target, _, _, y| {
                     DROPPED_HERE.set(true);
+                    let dragged = DRAGGED_TAB.take();
+                    let Some(notebook) = target.widget().and_downcast::<gtk::Notebook>() else {
+                        return true;
+                    };
+                    if !notebook.has_css_class(TABS_REORDERABLE) {
+                        return true;
+                    }
+                    let page = dragged
+                        .filter(|(nb, _)| nb.upgrade().as_ref() == Some(&notebook))
+                        .and_then(|(_, page)| page.upgrade());
+                    // Oberkante des Seiteninhalts = Unterkante der Reiterleiste.
+                    let in_bar = notebook
+                        .nth_page(notebook.current_page())
+                        .and_then(|p| {
+                            p.compute_point(&notebook, &gtk::graphene::Point::new(0.0, 0.0))
+                        })
+                        .is_none_or(|top| (y as f32) < top.y());
+                    if in_bar && let Some(from) = page.and_then(|p| notebook.page_num(&p)) {
+                        let (from, last) = (from as i32, notebook.n_pages() as i32 - 1);
+                        if from != last {
+                            notify(id, Notify::TabMove(from, last));
+                        }
+                    }
                     true
                 });
                 notebook.add_controller(stay);

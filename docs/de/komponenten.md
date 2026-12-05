@@ -440,7 +440,8 @@ tabs.on_tab_moved(|from, to| println!("Seite {from} jetzt an {to}")); // auf ein
 tabs.move_tab(0, 2);                               // ohne on_tab_moved
 ```
 
-Beim Sortieren ist die Seite samt Inhalt schon verschoben, wenn `on_tab_moved` läuft.
+Beim Sortieren ist die Seite samt Inhalt schon verschoben, wenn `on_tab_moved` läuft. Ein Reiter, der in der
+Reiterleiste hinter den Reitern landet, rückt ans Ende (seit 0.4.3); auf dem Inhalt der Seite bleibt er, wo er ist.
 
 ## `RnclScrollView` – Scrollbereich
 
