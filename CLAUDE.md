@@ -27,7 +27,7 @@ RUF ist die Grundlage der Editor-Oberfläche des RAD-Tools
   `toml_edit` (Texte je Sprache für `ruf::i18n`, seit 0.4; das System stammt aus dem CT-Editor
   und gilt für alle Programme auf RUF – Freya TDE, CT-Editor – mit `ruf::tr!`).
   Weitere Crates nur in aktuellen, stabilen Versionen und mit freier Lizenz.
-- Veröffentlicht auf crates.io (seit 16.11.2026): `ruf = "0.3"`, `rncl = "0.3"`, API-Doku
+- Veröffentlicht auf crates.io (seit 16.11.2026): `ruf = "0.4"`, `rncl = "0.4"`, API-Doku
   auf docs.rs. Neue Version: Version im Workspace erhöhen, `cargo publish --workspace`,
   dann den Tag `v<Version>` setzen und pushen (der Release-Workflow des CT-Editors holt
   die Bundle-Skripte aus `tools/` über diesen Tag).

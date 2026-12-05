@@ -25,6 +25,9 @@
 | `Gdk-CRITICAL: gdk_surface_thaw_updates: assertion …` (macOS) | bug in GTK's macOS backend when opening drop-down lists (also in `gtk4-demo`) | harmless; RUF hides the message on macOS |
 | The program gets no focus on macOS: windows grey, the menu bar shows the previous program, no keyboard input (macOS 27) | without `GtkApplication` nobody registers the program fully with AppKit | since 0.4.2 RUF calls `setActivationPolicy`, `finishLaunching` and `activate` after `gtk::init` |
 | Menu shortcuts react only to Control on macOS, not to ⌘ | in GTK 4.24 `<Primary>` is Control on macOS too | since 0.4.2 RUF maps `Ctrl+…` explicitly to the Command key (`<Meta>`) on macOS; Control stays free for terminal and code |
+| Windows come up 39 px lower at every start on Windows | the title bar GTK draws itself on Windows counts towards the default size; a visible window does not take a new default size | since 0.4.3 RUF measures it before the window is first shown and adds it |
+| A window does not reach the screen edges on Windows | the invisible shadow border is part of the window; GTK does not let it plus border grow wider than the screen | `Widget::set_window_shadow(false)` or `RnclWindow::set_shadow(false)` (since 0.4.3) |
+| Maximizing cannot be turned off / the green button opens full screen on macOS | GTK 4 offers no such option | `set_window_maximizable(false)`, `on_maximize_requested` (since 0.4.3); on macOS RUF windows zoom instead of going full screen |
 | `Gtk-WARNING: GtkGizmo … (slider) reported min width -2` | bug in KDE's Breeze GTK theme (scroll bars) | harmless; RUF hides the message |
 | task bar/start menu show a foreign icon or do not match the window to its launcher (Linux) | window class (X11 `WM_CLASS`) or app id (Wayland) does not match the `.desktop` file | since 0.3.1 RUF uses the executable's name (`my-program` → `my-program.desktop`); name the `.desktop` file accordingly and add `StartupWMClass=my-program` |
 
