@@ -1266,16 +1266,16 @@ impl Backend for Gtk {
                 // Größen meint RUF ohne Menüleiste (so meldet es sie auch): das
                 // Fenster ist um die Leiste höher. Sonst schrumpften Fenster mit
                 // Menü bei jedem Neustart um deren Höhe.
-                // Windows: der Inhalt kam um die Titelleiste niedriger heraus als
-                // angefordert; den bei der ersten Zuteilung gelernten Versatz
-                // aufschlagen (siehe `size_offset`).
+                // Windows: die Titelleiste, die GTK dort selbst zeichnet, zählt
+                // zur Standardgröße (siehe `csd_titlebar_height`). Was danach
+                // noch abweicht, lernt die erste Zuteilung (siehe `size_offset`).
                 let (w, h) = (w.max(1), h.max(1));
                 if LEARN_SIZE_OFFSETS && !window.is_mapped() {
                     REQUESTED_SIZES.with(|r| r.borrow_mut().insert(id, (w, h)));
                 }
                 let (dw, dh) =
                     SIZE_OFFSETS.with(|o| o.borrow().get(&id).copied().unwrap_or_default());
-                window.set_default_size(w + dw, h + dh + menu_bar_height(window));
+                window.set_default_size(w + dw, h + dh + frame_height(window));
                 if let Some(p) = keep
                     && pending.is_none()
                 {
@@ -3057,12 +3057,12 @@ fn key_from(keyval: gdk::Key) -> Option<Key> {
     })
 }
 
-/// Höhe der Menüleiste eines Fensters (0 ohne Menü).
-/// Nur Windows und macOS lernen einen Versatz: unter Windows 10/11 kam der
-/// Inhalt jedes Fensters 39 px (Titelleiste) niedriger heraus, als RUF per
-/// `set_default_size` anforderte – bei jedem Start schrumpften Fenster, das
-/// Hauptfenster von Freya TDE war abgeschnitten. Unter Linux stimmt die
-/// Größe; dort würde ein Kachel-Fenstermanager einen falschen Versatz lehren.
+/// Nur Windows und macOS lernen einen Versatz: kommt der Inhalt eines Fensters
+/// niedriger heraus, als RUF per `set_default_size` anforderte, wird die Größe
+/// mit dem Unterschied noch einmal angefordert. Die bekannte Ursache unter
+/// Windows – die Titelleiste – rechnet `csd_titlebar_height` schon vorher ein.
+/// Unter Linux stimmt die Größe; dort würde ein Kachel-Fenstermanager einen
+/// falschen Versatz lehren.
 const LEARN_SIZE_OFFSETS: bool = cfg!(any(target_os = "windows", target_os = "macos"));
 
 /// Größter Versatz, der als Abweichung des Toolkits gilt (größere Unterschiede
@@ -3102,7 +3102,7 @@ fn learn_size_offset(content: &RufFixed, id: Id, requested: (i32, i32), got: (i3
     glib::idle_add_local_once(move || {
         window.set_default_size(
             requested.0 + offset.0,
-            requested.1 + offset.1 + menu_bar_height(&window),
+            requested.1 + offset.1 + frame_height(&window),
         );
     });
 }
@@ -3128,6 +3128,7 @@ fn menu_open(content: &RufFixed) -> bool {
         .is_some_and(|bar| visible_popover(&bar))
 }
 
+/// Höhe der Menüleiste eines Fensters (0 ohne Menü).
 fn menu_bar_height(window: &gtk::Window) -> i32 {
     window
         .child()
@@ -3135,6 +3136,46 @@ fn menu_bar_height(window: &gtk::Window) -> i32 {
         .and_then(|column| column.first_child())
         .filter(|c| c.is::<gtk::PopoverMenuBar>())
         .map_or(0, |bar| bar.measure(gtk::Orientation::Vertical, -1).1)
+}
+
+/// Was die Standardgröße eines Fensters über die RUF-Größe (den Inhalt)
+/// hinaus enthält: Menüleiste und unter Windows die Titelleiste.
+fn frame_height(window: &gtk::Window) -> i32 {
+    menu_bar_height(window) + csd_titlebar_height(window)
+}
+
+/// Windows: Höhe der Titelleiste, die GTK dort selbst zeichnet (client-side
+/// decorations, ein `GtkHeaderBar` mit der Klasse `titlebar`). Unter Windows
+/// zählt sie zur Standardgröße – ohne sie kam der Inhalt jedes Fensters um sie
+/// (39 px) niedriger heraus und Fenster schrumpften bei jedem Neustart. Den
+/// Versatz erst nach dem Erscheinen zu lernen genügte nicht: ein sichtbares
+/// Fenster übernimmt eine neue Standardgröße unter Windows nicht. Die Leiste
+/// entsteht beim Realisieren, deshalb wird das Fenster bei Bedarf vorher
+/// realisiert. Unter Linux und macOS 0 (dort stimmt die Größe).
+fn csd_titlebar_height(window: &gtk::Window) -> i32 {
+    if !cfg!(target_os = "windows") || !window.is_decorated() {
+        return 0;
+    }
+    let find = || {
+        let content = window.child();
+        let mut child = window.first_child();
+        while let Some(c) = child {
+            if Some(&c) != content.as_ref() && c.has_css_class("titlebar") {
+                return Some(c.measure(gtk::Orientation::Vertical, -1).1);
+            }
+            child = c.next_sibling();
+        }
+        None
+    };
+    find()
+        .or_else(|| {
+            if window.is_realized() {
+                return None;
+            }
+            WidgetExt::realize(window);
+            find()
+        })
+        .unwrap_or(0)
 }
 
 /// CSS-Klassen der Registerkarte als Merker: Reiter mit „x“ bzw. ziehbar.
