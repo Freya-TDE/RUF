@@ -89,6 +89,18 @@ label.widget().popup_menu(&Menu::new().item("copy", "Copy", None), 10, 10); // c
 window.set_screen_position(100, 80);     // remembered before show(); false on Wayland
 let pos = window.screen_position();      // Some(Point) while shown
 
+// Placing windows flush (since 0.4.3): visible rectangle with the title bar,
+// without the invisible shadow; work area without task bar/Dock.
+let frame = window.frame();              // Some(Rect) while shown
+window.set_frame(Rect::new(0, 0, 1920, 240));
+let area = window.work_area();           // the screen the window is on
+window.set_maximizable(false);           // tool windows: resize by hand only
+window.on_maximize_requested(|| {        // an own arrangement instead of maximizing
+    arrange();
+    true                                 // true = handled, the window stays normal
+});
+window.set_shadow(false);                // Windows: without the invisible shadow border
+
 // Splash screen: no frame, centred on the main screen.
 window.widget().set_window_decorated(false);
 if let Some(screen) = Application::screen_rect() { /* centre */ }
@@ -103,6 +115,18 @@ Dock shows the icon of the app bundle.
 
 GTK 4 cannot position windows itself; RUF sets the position natively (X11, Win32,
 macOS). The Wayland protocol forbids it – there `set_screen_position` returns `false`.
+
+`frame`/`set_frame` take the frame into account themselves: on Windows the shadow GTK draws
+around the window (`surface_transform`), on X11 the window manager's frame
+(`_NET_FRAME_EXTENTS`), on macOS the NSWindow frame. `work_area` asks the system:
+`GetMonitorInfo` (Windows), `_NET_WORKAREA` intersected with the screen (X11), `visibleFrame`
+(macOS). `set_maximizable(false)` removes the button from the title bar GTK draws on Windows,
+asks the window manager via `_MOTIF_WM_HINTS` (not every one obeys) or disables the green
+button on macOS – maximizing another way (double click, Aero Snap) is undone by RUF. On macOS
+the green button of RUF windows zooms instead of opening a full-screen space; otherwise
+"maximize" would never arrive there. `set_shadow(false)` is needed on Windows when a window
+should reach the screen edges: GTK does not let a window plus its shadow border grow wider
+than the screen.
 
 | Property | Type | |
 |---|---|---|

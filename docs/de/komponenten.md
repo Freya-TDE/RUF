@@ -89,6 +89,18 @@ label.widget().popup_menu(&Menu::new().item("copy", "Kopieren", None), 10, 10); 
 window.set_screen_position(100, 80);     // vor show() vorgemerkt; false unter Wayland
 let pos = window.screen_position();      // Some(Point) solange angezeigt
 
+// Fenster bündig anordnen (seit 0.4.3): sichtbares Rechteck samt Titelleiste,
+// ohne unsichtbaren Schatten; Arbeitsfläche ohne Taskleiste/Dock.
+let frame = window.frame();              // Some(Rect) solange angezeigt
+window.set_frame(Rect::new(0, 0, 1920, 240));
+let area = window.work_area();           // Bildschirm, auf dem das Fenster liegt
+window.set_maximizable(false);           // Werkzeugfenster: nur von Hand vergrößern
+window.on_maximize_requested(|| {        // eigene Anordnung statt Maximieren
+    anordnen();
+    true                                 // true = erledigt, das Fenster bleibt normal
+});
+window.set_shadow(false);                // Windows: ohne unsichtbaren Schattenrand
+
 // Startbildschirm: ohne Rahmen, mittig auf dem Hauptbildschirm.
 window.widget().set_window_decorated(false);
 if let Some(screen) = Application::screen_rect() { /* zentrieren */ }
@@ -104,6 +116,18 @@ Unter macOS zeigt das Dock das Symbol des App-Bundles.
 GTK 4 kann Fenster nicht selbst positionieren; RUF setzt die Position nativ
 (X11, Win32, macOS). Unter Wayland verbietet das Protokoll das – dort liefert
 `set_screen_position` `false`.
+
+`frame`/`set_frame` rechnen den Rahmen selbst heraus: unter Windows den Schatten, den GTK
+dort um das Fenster zeichnet (`surface_transform`), unter X11 den Rahmen des Fenstermanagers
+(`_NET_FRAME_EXTENTS`), unter macOS den Rahmen des NSWindow. `work_area` fragt das System:
+`GetMonitorInfo` (Windows), `_NET_WORKAREA` geschnitten mit dem Bildschirm (X11),
+`visibleFrame` (macOS). `set_maximizable(false)` nimmt den Knopf aus der Titelleiste, die GTK
+unter Windows zeichnet, bittet den Fenstermanager per `_MOTIF_WM_HINTS` darum (nicht jeder
+hält sich daran) bzw. schaltet unter macOS den grünen Knopf aus – ein Maximieren auf anderem
+Weg (Doppelklick, Aero Snap) hebt RUF wieder auf. Unter macOS zoomt der grüne Knopf bei
+RUF-Fenstern, statt einen Vollbild-Space zu öffnen; sonst käme „Maximieren“ dort nie an.
+`set_shadow(false)` braucht es unter Windows, wenn ein Fenster bis an die Bildschirmkanten
+reichen soll: GTK lässt ein Fenster samt Schattenrand nicht breiter als den Bildschirm werden.
 
 | Eigenschaft | Typ | |
 |---|---|---|

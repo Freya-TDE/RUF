@@ -162,6 +162,7 @@ enum Handler {
     IndexChanged(Callback<dyn FnMut(i32)>),
     Resized(Callback<dyn FnMut(i32, i32)>),
     CloseRequested(Callback<dyn FnMut() -> bool>),
+    MaximizeRequested(Callback<dyn FnMut() -> bool>),
     Mouse(Callback<dyn FnMut(MouseEvent)>),
     Key(Callback<dyn FnMut(KeyEvent)>),
     Menu(Callback<dyn FnMut(String)>),
@@ -189,6 +190,7 @@ pub(crate) enum Signal {
     IndexChanged,
     Resized,
     CloseRequested,
+    MaximizeRequested,
     Mouse,
     Key,
     TextInput,
@@ -229,7 +231,7 @@ impl Signal {
             Signal::Resized | Signal::CloseRequested => true,
             Signal::Mouse => matches!(kind, K::Canvas | K::CodeEditor | K::TreeView),
             Signal::Key | Signal::TextInput => kind == K::Canvas,
-            Signal::Menu => kind == K::Window,
+            Signal::Menu | Signal::MaximizeRequested => kind == K::Window,
             Signal::TreeSelected | Signal::TreeActivated | Signal::TreeToggled => {
                 kind == K::TreeView
             }
@@ -657,6 +659,34 @@ pub(crate) fn close_requested(id: Id) -> bool {
     accept
 }
 
+/// Das Backend meldet „Maximieren“ (Knopf, Doppelklick auf die Titelleiste,
+/// Tastenkürzel des Systems). Liefert `true`, wenn ein Handler es selbst
+/// erledigt hat – dann bleibt das Fenster in seiner normalen Größe.
+pub(crate) fn maximize_requested(id: Id) -> bool {
+    let handlers = handlers(id, |h| match h {
+        Handler::MaximizeRequested(f) => Some(f.clone()),
+        _ => None,
+    });
+    let mut handled = false;
+    for handler in handlers {
+        if let Ok(mut f) = handler.try_borrow_mut() {
+            let mut answer = false;
+            guarded(|| answer = f());
+            handled |= answer;
+        }
+    }
+    handled
+}
+
+/// Hat das Fenster einen Handler für „Maximieren“?
+pub(crate) fn has_maximize_handler(id: Id) -> bool {
+    !handlers(id, |h| match h {
+        Handler::MaximizeRequested(f) => Some(f.clone()),
+        _ => None,
+    })
+    .is_empty()
+}
+
 /// Ist kein Fenster mehr sichtbar, endet die Event-Schleife.
 fn check_last_window() {
     let (running, any_visible) = with_core(|c| {
@@ -739,6 +769,14 @@ pub(crate) fn connect_close_requested(id: Id, f: impl FnMut() -> bool + 'static)
         id,
         Signal::CloseRequested,
         Handler::CloseRequested(Rc::new(RefCell::new(f))),
+    )
+}
+
+pub(crate) fn connect_maximize_requested(id: Id, f: impl FnMut() -> bool + 'static) -> bool {
+    add_handler(
+        id,
+        Signal::MaximizeRequested,
+        Handler::MaximizeRequested(Rc::new(RefCell::new(f))),
     )
 }
 
@@ -1979,6 +2017,39 @@ pub(crate) fn window_position(id: Id) -> Option<Point> {
     match native(id)? {
         (native, WidgetKind::Window) => Platform::window_position(&native),
         _ => None,
+    }
+}
+
+pub(crate) fn window_frame(id: Id) -> Option<Rect> {
+    match native(id)? {
+        (native, WidgetKind::Window) => Platform::window_frame(&native),
+        _ => None,
+    }
+}
+
+pub(crate) fn set_window_frame(id: Id, frame: Rect) -> bool {
+    match native(id) {
+        Some((native, WidgetKind::Window)) => setter(|| Platform::set_window_frame(&native, frame)),
+        _ => false,
+    }
+}
+
+pub(crate) fn window_work_area(id: Id) -> Option<Rect> {
+    match native(id)? {
+        (native, WidgetKind::Window) => Platform::window_work_area(&native),
+        _ => None,
+    }
+}
+
+pub(crate) fn set_window_shadow(id: Id, shadow: bool) {
+    if let Some((native, WidgetKind::Window)) = native(id) {
+        setter(|| Platform::set_window_shadow(&native, shadow));
+    }
+}
+
+pub(crate) fn set_window_maximizable(id: Id, maximizable: bool) {
+    if let Some((native, WidgetKind::Window)) = native(id) {
+        setter(|| Platform::set_window_maximizable(&native, maximizable));
     }
 }
 

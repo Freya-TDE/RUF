@@ -1,6 +1,6 @@
 use ruf::{
     Component, ComponentInfo, Menu, MenuBar, Point, PropertyDescriptor, PropertyError,
-    PropertyType, PropertyValue, Widget, WidgetKind, base,
+    PropertyType, PropertyValue, Rect, Widget, WidgetKind, base,
 };
 
 /// Ein Top-Level-Fenster – der Container für alle anderen Komponenten.
@@ -79,6 +79,39 @@ impl RnclWindow {
     /// Position auf dem Bildschirm, solange das Fenster angezeigt wird.
     pub fn screen_position(&self) -> Option<Point> {
         self.widget.window_position()
+    }
+
+    /// Sichtbares Rechteck auf dem Bildschirm (mit Titelleiste und Rahmen,
+    /// ohne Schatten), solange das Fenster angezeigt wird.
+    pub fn frame(&self) -> Option<Rect> {
+        self.widget.window_frame()
+    }
+
+    /// Lage und Größe so setzen, dass das sichtbare Rechteck `frame` ist.
+    pub fn set_frame(&self, frame: Rect) -> bool {
+        self.widget.set_window_frame(frame)
+    }
+
+    /// Arbeitsfläche des Bildschirms, auf dem das Fenster liegt (ohne
+    /// Taskleiste, Dock und Panels).
+    pub fn work_area(&self) -> Option<Rect> {
+        self.widget.window_work_area()
+    }
+
+    /// Schatten an oder aus (siehe [`ruf::Widget::set_window_shadow`]).
+    pub fn set_shadow(&self, shadow: bool) {
+        self.widget.set_window_shadow(shadow);
+    }
+
+    /// Maximieren erlauben oder verbieten (Knopf, Doppelklick, Kürzel).
+    pub fn set_maximizable(&self, maximizable: bool) {
+        self.widget.set_window_maximizable(maximizable);
+    }
+
+    /// Der Anwender will maximieren; `true` = selbst erledigt (das Fenster
+    /// bleibt normal), `false` = das System maximiert.
+    pub fn on_maximize_requested(&self, f: impl FnMut() -> bool + 'static) {
+        self.widget.on_maximize_requested(f);
     }
 
     /// Schließt das Fenster. Ist es das letzte, endet `Application::exec`.

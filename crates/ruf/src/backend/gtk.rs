@@ -281,6 +281,12 @@ thread_local! {
     static FOLLOW_SYSTEM: Cell<bool> = const { Cell::new(true) };
     /// Vorgemerkte Fensterpositionen (angewendet, sobald das Fenster erscheint).
     static PENDING_POSITIONS: RefCell<HashMap<Id, (i32, i32)>> = RefCell::new(HashMap::new());
+    /// Fenster, die nicht maximiert werden dürfen.
+    static NOT_MAXIMIZABLE: RefCell<std::collections::HashSet<Id>> =
+        RefCell::new(std::collections::HashSet::new());
+    /// Fenster, die RUF gerade selbst maximiert (kein erneutes Nachfragen).
+    static MAXIMIZE_PASSED: RefCell<std::collections::HashSet<Id>> =
+        RefCell::new(std::collections::HashSet::new());
     /// Lage sichtbarer Fenster vor einer Größenänderung, bis sie geprüft ist.
     static KEEP_POSITIONS: RefCell<HashMap<Id, Point>> = RefCell::new(HashMap::new());
     /// Angeforderte Inhaltsgröße eines noch nicht sichtbaren Fensters, bis die
@@ -922,6 +928,30 @@ impl Backend for Gtk {
                     if let Some((x, y)) = PENDING_POSITIONS.with(|p| p.borrow().get(&id).copied()) {
                         position::set(w, x, y);
                     }
+                });
+                // Maximieren: der Knopf und der Doppelklick auf die Titelleiste,
+                // die GTK selbst zeichnet, laufen über diese Aktion (kein
+                // Flackern); ein Maximieren durch das System (Aero Snap,
+                // Fenstermanager) über die Eigenschaft `maximized`.
+                let actions = gio::SimpleActionGroup::new();
+                let toggle = gio::SimpleAction::new("toggle-maximized", None);
+                let w = window.downgrade();
+                toggle.connect_activate(move |_, _| {
+                    if let Some(w) = w.upgrade() {
+                        toggle_maximized(id, &w);
+                    }
+                });
+                actions.add_action(&toggle);
+                window.insert_action_group("window", Some(&actions));
+                window.connect_maximized_notify(move |w| maximized_changed(id, w));
+                window.connect_realize(move |w| {
+                    if NOT_MAXIMIZABLE.with(|n| n.borrow().contains(&id)) {
+                        apply_maximizable(w, false);
+                    }
+                    // macOS: der grüne Knopf zoomt (= maximieren) statt in den
+                    // Vollbildmodus zu wechseln – sonst käme „Maximieren“ dort nie an.
+                    #[cfg(target_os = "macos")]
+                    position::prefer_zoom(w);
                 });
                 // … und danach noch einmal, falls er den Hinweis übergeht.
                 window.connect_map(move |w| {
@@ -2618,6 +2648,91 @@ impl Backend for Gtk {
         }
     }
 
+    fn window_frame(window: &GtkNative) -> Option<Rect> {
+        match &window.inner {
+            Inner::Window(w) if w.is_mapped() && position::supported(&WidgetExt::display(w)) => {
+                position::frame(w)
+            }
+            _ => None,
+        }
+    }
+
+    fn set_window_frame(window: &GtkNative, frame: Rect) -> bool {
+        match &window.inner {
+            Inner::Window(w) if w.is_mapped() && position::supported(&WidgetExt::display(w)) => {
+                if w.is_maximized() {
+                    w.unmaximize();
+                }
+                position::set_frame(w, frame)
+            }
+            _ => false,
+        }
+    }
+
+    fn window_work_area(window: &GtkNative) -> Option<Rect> {
+        let Inner::Window(w) = &window.inner else {
+            return None;
+        };
+        if position::supported(&WidgetExt::display(w))
+            && let Some(area) = position::work_area(w)
+        {
+            return Some(area);
+        }
+        // Sonst wenigstens der ganze Bildschirm des Fensters.
+        let display = WidgetExt::display(w);
+        let monitor = w
+            .surface()
+            .and_then(|s| display.monitor_at_surface(&s))
+            .or_else(|| primary_monitor(&display))?;
+        let g = monitor.geometry();
+        Some(Rect::new(g.x(), g.y(), g.width(), g.height()))
+    }
+
+    fn set_window_shadow(window: &GtkNative, shadow: bool) {
+        let Inner::Window(w) = &window.inner else {
+            return;
+        };
+        thread_local! {
+            static LOADED: Cell<bool> = const { Cell::new(false) };
+        }
+        if !LOADED.replace(true)
+            && let Some(display) = gtk::gdk::Display::default()
+        {
+            // GTK berechnet die Schattenbreite aus box-shadow und margin von
+            // `decoration`; beide null → kein unsichtbarer Rand.
+            let provider = gtk::CssProvider::new();
+            provider.load_from_string(
+                "window.ruf-no-shadow decoration { box-shadow: none; margin: 0; }",
+            );
+            gtk::style_context_add_provider_for_display(
+                &display,
+                &provider,
+                gtk::STYLE_PROVIDER_PRIORITY_APPLICATION,
+            );
+        }
+        set_class(w.upcast_ref(), "ruf-no-shadow", !shadow);
+    }
+
+    fn set_window_maximizable(window: &GtkNative, maximizable: bool) {
+        let Inner::Window(w) = &window.inner else {
+            return;
+        };
+        NOT_MAXIMIZABLE.with(|n| {
+            let mut n = n.borrow_mut();
+            if maximizable {
+                n.remove(&window.id);
+            } else {
+                n.insert(window.id);
+            }
+        });
+        if w.is_realized() {
+            apply_maximizable(w, maximizable);
+        }
+        if !maximizable && w.is_maximized() {
+            w.unmaximize();
+        }
+    }
+
     fn screen_rect() -> Option<Rect> {
         let display = gdk::Display::default()?;
         let monitor = primary_monitor(&display)?;
@@ -3151,6 +3266,90 @@ fn menu_open(content: &RufFixed) -> bool {
         .and_then(|column| column.first_child())
         .filter(|bar| bar.is::<gtk::PopoverMenuBar>())
         .is_some_and(|bar| visible_popover(&bar))
+}
+
+/// Knopf oder Doppelklick in der Titelleiste: maximieren, wiederherstellen
+/// oder – wenn ein Handler es selbst erledigt bzw. das Fenster nicht
+/// maximiert werden darf – nichts.
+fn toggle_maximized(id: Id, w: &gtk::Window) {
+    if w.is_maximized() {
+        w.unmaximize();
+        return;
+    }
+    if NOT_MAXIMIZABLE.with(|n| n.borrow().contains(&id)) || core::maximize_requested(id) {
+        return;
+    }
+    MAXIMIZE_PASSED.with(|p| p.borrow_mut().insert(id));
+    w.maximize();
+}
+
+/// Das Fenster wurde maximiert, ohne dass RUF es veranlasst hat (System,
+/// Fenstermanager). Nicht erlaubt → wieder aufheben. Mit Handler: erst
+/// aufheben, dann fragen – so sieht der Handler die normalen Maße, nicht die
+/// maximierten; erledigt er es nicht, wieder maximieren.
+fn maximized_changed(id: Id, w: &gtk::Window) {
+    if !w.is_maximized() || MAXIMIZE_PASSED.with(|p| p.borrow_mut().remove(&id)) {
+        return;
+    }
+    let refuse = NOT_MAXIMIZABLE.with(|n| n.borrow().contains(&id));
+    if !refuse && !core::has_maximize_handler(id) {
+        return;
+    }
+    let w = w.clone();
+    glib::idle_add_local_once(move || {
+        w.unmaximize();
+        if refuse {
+            return;
+        }
+        // Dem Fenstermanager Zeit lassen, die alte Größe wiederherzustellen.
+        glib::timeout_add_local_once(std::time::Duration::from_millis(150), move || {
+            if !core::maximize_requested(id) {
+                MAXIMIZE_PASSED.with(|p| p.borrow_mut().insert(id));
+                w.maximize();
+            }
+        });
+    });
+}
+
+/// Maximieren-Knopf an oder aus: in der Titelleiste, die GTK selbst zeichnet
+/// (Windows, X11 mit Compositor), über ihre Knopf-Anordnung; beim Fenster-
+/// manager bzw. unter macOS nativ.
+fn apply_maximizable(w: &gtk::Window, maximizable: bool) {
+    let content = w.child();
+    let mut child = w.first_child();
+    while let Some(c) = child {
+        if Some(&c) != content.as_ref()
+            && let Some(bar) = c.downcast_ref::<gtk::HeaderBar>()
+        {
+            if maximizable {
+                bar.set_decoration_layout(None);
+            } else {
+                let layout = gtk::Settings::default()
+                    .and_then(|s| s.gtk_decoration_layout())
+                    .map(|l| l.to_string())
+                    .unwrap_or_else(|| "menu:minimize,maximize,close".into());
+                bar.set_decoration_layout(Some(&without_maximize(&layout)));
+            }
+        }
+        child = c.next_sibling();
+    }
+    if position::supported(&WidgetExt::display(w)) {
+        position::set_maximizable(w, maximizable);
+    }
+}
+
+/// Knopf-Anordnung (`"icon:minimize,maximize,close"`) ohne „maximize“.
+fn without_maximize(layout: &str) -> String {
+    layout
+        .split(':')
+        .map(|side| {
+            side.split(',')
+                .filter(|b| b.trim() != "maximize")
+                .collect::<Vec<_>>()
+                .join(",")
+        })
+        .collect::<Vec<_>>()
+        .join(":")
 }
 
 /// Höhe der Menüleiste eines Fensters (0 ohne Menü).
@@ -3724,6 +3923,209 @@ mod position {
         Some(Point::new(x - left, y - top))
     }
 
+    /// Sichtbares Rechteck: mit dem Rahmen des Fenstermanagers bzw. (GTK
+    /// zeichnet selbst) ohne den Schatten um das GTK-Fenster.
+    pub fn frame(window: &gtk::Window) -> Option<crate::geometry::Rect> {
+        let x11 = xlib()?;
+        let (display, xid) = handles(window)?;
+        let origin = get(window)?;
+        let (left, right, top, bottom) =
+            frame_extents_all(x11, display, xid).unwrap_or((0, 0, 0, 0));
+        let scale = window.scale_factor();
+        let (tx, ty) = window.surface_transform();
+        Some(crate::geometry::Rect::new(
+            origin.x + (tx * f64::from(scale)).round() as i32,
+            origin.y + (ty * f64::from(scale)).round() as i32,
+            window.width() * scale + left + right,
+            window.height() * scale + top + bottom,
+        ))
+    }
+
+    pub fn set_frame(window: &gtk::Window, frame: crate::geometry::Rect) -> bool {
+        let (Some(x11), Some((display, xid)), Some(now)) =
+            (xlib(), handles(window), self::frame(window))
+        else {
+            return false;
+        };
+        let Some(surface) = window.surface() else {
+            return false;
+        };
+        let scale = window.scale_factor();
+        let (left, right, top, bottom) =
+            frame_extents_all(x11, display, xid).unwrap_or((0, 0, 0, 0));
+        // X-Fenster = GTK-Fenster plus selbst gezeichneter Schatten.
+        let extra_w = (surface.width() - window.width()) * scale;
+        let extra_h = (surface.height() - window.height()) * scale;
+        let width = (frame.width - left - right + extra_w).max(1);
+        let height = (frame.height - top - bottom + extra_h).max(1);
+        // SAFETY: gültige Verbindung und Fensterkennung von GDK.
+        unsafe {
+            (x11.XResizeWindow)(display, xid, width as u32, height as u32);
+            (x11.XFlush)(display);
+        }
+        let origin = get(window).unwrap_or(Point::new(now.x, now.y));
+        set(
+            window,
+            frame.x - (now.x - origin.x),
+            frame.y - (now.y - origin.y),
+        )
+    }
+
+    /// Arbeitsfläche: `_NET_WORKAREA` des aktuellen Desktops (ohne Panels),
+    /// geschnitten mit dem Bildschirm, auf dem das Fenster liegt – der
+    /// Fenstermanager meldet nur ein Rechteck über alle Bildschirme.
+    pub fn work_area(window: &gtk::Window) -> Option<crate::geometry::Rect> {
+        let x11 = xlib()?;
+        let (display, _) = handles(window)?;
+        let gdk_display = WidgetExt::display(window);
+        let monitor = gdk_display.monitor_at_surface(&window.surface()?)?;
+        let scale = monitor.scale_factor();
+        let g = monitor.geometry();
+        let screen = crate::geometry::Rect::new(
+            g.x() * scale,
+            g.y() * scale,
+            g.width() * scale,
+            g.height() * scale,
+        );
+        // SAFETY: gültige Verbindung; die gelieferten Daten gehören Xlib und
+        // werden mit XFree freigegeben.
+        let area = unsafe {
+            let root = (x11.XDefaultRootWindow)(display);
+            let desktop = cardinals(x11, display, root, c"_NET_CURRENT_DESKTOP", 1)
+                .and_then(|v| v.first().copied())
+                .unwrap_or(0);
+            cardinals(x11, display, root, c"_NET_WORKAREA", 4 * (desktop + 1))
+                .filter(|v| v.len() >= 4 * (desktop + 1))
+                .map(|v| {
+                    let d = &v[4 * desktop..4 * desktop + 4];
+                    crate::geometry::Rect::new(d[0] as i32, d[1] as i32, d[2] as i32, d[3] as i32)
+                })
+        };
+        Some(match area {
+            Some(area) => intersect(screen, area).unwrap_or(screen),
+            None => screen,
+        })
+    }
+
+    fn intersect(
+        a: crate::geometry::Rect,
+        b: crate::geometry::Rect,
+    ) -> Option<crate::geometry::Rect> {
+        let (x0, y0) = (a.x.max(b.x), a.y.max(b.y));
+        let x1 = (a.x + a.width).min(b.x + b.width);
+        let y1 = (a.y + a.height).min(b.y + b.height);
+        (x1 > x0 && y1 > y0).then(|| crate::geometry::Rect::new(x0, y0, x1 - x0, y1 - y0))
+    }
+
+    /// Ein CARDINAL-Feld einer Eigenschaft (höchstens `count` Werte).
+    ///
+    /// # Safety
+    /// `display` und `xid` müssen gültig sein.
+    unsafe fn cardinals(
+        x11: &xlib::Xlib,
+        display: *mut xlib::Display,
+        xid: xlib::Window,
+        name: &std::ffi::CStr,
+        count: usize,
+    ) -> Option<Vec<usize>> {
+        // SAFETY: vom Aufrufer zugesichert; Daten werden mit XFree freigegeben.
+        unsafe {
+            let atom = (x11.XInternAtom)(display, name.as_ptr(), xlib::True);
+            if atom == 0 {
+                return None;
+            }
+            let (mut actual, mut format, mut items, mut rest) = (0, 0, 0, 0);
+            let mut data: *mut u8 = std::ptr::null_mut();
+            let status = (x11.XGetWindowProperty)(
+                display,
+                xid,
+                atom,
+                0,
+                count as std::ffi::c_long,
+                xlib::False,
+                xlib::XA_CARDINAL,
+                &mut actual,
+                &mut format,
+                &mut items,
+                &mut rest,
+                &mut data,
+            );
+            if data.is_null() {
+                return None;
+            }
+            let result = (status == 0 && format == 32).then(|| {
+                std::slice::from_raw_parts(data.cast::<std::ffi::c_long>(), items as usize)
+                    .iter()
+                    .map(|v| *v as usize)
+                    .collect()
+            });
+            (x11.XFree)(data.cast());
+            result
+        }
+    }
+
+    /// Bittet den Fenstermanager über `_MOTIF_WM_HINTS`, Maximieren nicht
+    /// anzubieten (Funktionen ohne `MWM_FUNC_MAXIMIZE`). Die Dekorationen, die
+    /// GTK dort einträgt, bleiben erhalten. Nicht jeder Fenstermanager hält
+    /// sich daran; RUF hebt ein Maximieren zusätzlich wieder auf.
+    pub fn set_maximizable(window: &gtk::Window, maximizable: bool) {
+        let (Some(x11), Some((display, xid))) = (xlib(), handles(window)) else {
+            return;
+        };
+        const FUNCTIONS: std::ffi::c_long = 1;
+        // RESIZE | MOVE | MINIMIZE | CLOSE (ohne MAXIMIZE = 16)
+        const ALLOWED: std::ffi::c_long = 2 | 4 | 8 | 32;
+        // SAFETY: gültige Verbindung und Fensterkennung; gelesene Daten werden
+        // mit XFree freigegeben, geschrieben wird ein eigenes Feld.
+        unsafe {
+            let atom = (x11.XInternAtom)(display, c"_MOTIF_WM_HINTS".as_ptr(), xlib::False);
+            let mut hints: [std::ffi::c_long; 5] = [0; 5];
+            let (mut actual, mut format, mut items, mut rest) = (0, 0, 0, 0);
+            let mut data: *mut u8 = std::ptr::null_mut();
+            (x11.XGetWindowProperty)(
+                display,
+                xid,
+                atom,
+                0,
+                5,
+                xlib::False,
+                atom,
+                &mut actual,
+                &mut format,
+                &mut items,
+                &mut rest,
+                &mut data,
+            );
+            if !data.is_null() {
+                if format == 32 && items >= 5 {
+                    hints.copy_from_slice(std::slice::from_raw_parts(
+                        data.cast::<std::ffi::c_long>(),
+                        5,
+                    ));
+                }
+                (x11.XFree)(data.cast());
+            }
+            if maximizable {
+                hints[0] &= !FUNCTIONS;
+                hints[1] = 0;
+            } else {
+                hints[0] |= FUNCTIONS;
+                hints[1] = ALLOWED;
+            }
+            (x11.XChangeProperty)(
+                display,
+                xid,
+                atom,
+                atom,
+                32,
+                xlib::PropModeReplace,
+                hints.as_ptr().cast(),
+                5,
+            );
+            (x11.XFlush)(display);
+        }
+    }
+
     /// `_NET_FRAME_EXTENTS` (links, rechts, oben, unten), vom Fenstermanager
     /// gesetzt; liefert links und oben.
     fn frame_extents(
@@ -3833,6 +4235,92 @@ mod position {
         let ok = unsafe { GetWindowRect(hwnd, &mut rect) } != 0;
         ok.then_some(Point::new(rect.left, rect.top))
     }
+
+    fn window_rect(hwnd: *mut std::ffi::c_void) -> Option<RECT> {
+        let mut rect = RECT {
+            left: 0,
+            top: 0,
+            right: 0,
+            bottom: 0,
+        };
+        // SAFETY: gültiges Fenster-Handle von GDK.
+        (unsafe { GetWindowRect(hwnd, &mut rect) } != 0).then_some(rect)
+    }
+
+    /// GTK zeichnet Titelleiste und Schatten selbst: das Fenster-Handle umfasst
+    /// den unsichtbaren Schatten, das GTK-Fenster (Widget) liegt darin um
+    /// `surface_transform` versetzt.
+    pub fn frame(window: &gtk::Window) -> Option<crate::geometry::Rect> {
+        let rect = window_rect(hwnd(window)?)?;
+        let scale = f64::from(window.scale_factor());
+        let (tx, ty) = window.surface_transform();
+        Some(crate::geometry::Rect::new(
+            rect.left + (tx * scale).round() as i32,
+            rect.top + (ty * scale).round() as i32,
+            (f64::from(window.width()) * scale).round() as i32,
+            (f64::from(window.height()) * scale).round() as i32,
+        ))
+    }
+
+    pub fn set_frame(window: &gtk::Window, frame: crate::geometry::Rect) -> bool {
+        let Some(hwnd) = hwnd(window) else {
+            return false;
+        };
+        let (Some(now), Some(rect)) = (self::frame(window), window_rect(hwnd)) else {
+            return false;
+        };
+        // Schatten links/oben und insgesamt bleiben gleich.
+        let (left, top) = (now.x - rect.left, now.y - rect.top);
+        let extra_w = (rect.right - rect.left) - now.width;
+        let extra_h = (rect.bottom - rect.top) - now.height;
+        // SAFETY: gültiges Fenster-Handle von GDK.
+        unsafe {
+            SetWindowPos(
+                hwnd,
+                std::ptr::null_mut(),
+                frame.x - left,
+                frame.y - top,
+                frame.width + extra_w,
+                frame.height + extra_h,
+                SWP_NOZORDER | SWP_NOACTIVATE,
+            ) != 0
+        }
+    }
+
+    /// Arbeitsfläche des Bildschirms ohne Taskleiste (`rcWork`).
+    pub fn work_area(window: &gtk::Window) -> Option<crate::geometry::Rect> {
+        use windows_sys::Win32::Graphics::Gdi::{
+            GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromWindow,
+        };
+        let hwnd = hwnd(window)?;
+        let mut info = MONITORINFO {
+            cbSize: std::mem::size_of::<MONITORINFO>() as u32,
+            rcMonitor: RECT {
+                left: 0,
+                top: 0,
+                right: 0,
+                bottom: 0,
+            },
+            rcWork: RECT {
+                left: 0,
+                top: 0,
+                right: 0,
+                bottom: 0,
+            },
+            dwFlags: 0,
+        };
+        // SAFETY: gültiges Fenster-Handle; `info` mit gesetzter Größe.
+        let ok = unsafe {
+            let monitor = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
+            !monitor.is_null() && GetMonitorInfoW(monitor, &mut info) != 0
+        };
+        let w = info.rcWork;
+        ok.then(|| crate::geometry::Rect::new(w.left, w.top, w.right - w.left, w.bottom - w.top))
+    }
+
+    /// Unter Windows zeichnet GTK die Titelleiste selbst; den Knopf nimmt
+    /// [`set_maximize_button`](super::set_maximize_button) aus ihr heraus.
+    pub fn set_maximizable(_window: &gtk::Window, _maximizable: bool) {}
 }
 
 #[cfg(target_os = "macos")]
@@ -3913,6 +4401,92 @@ mod position {
         let frame: NSRect = unsafe { msg_send![ns, frame] };
         let top = screen_height() - (frame.origin.y + frame.size.height);
         Some(Point::new(frame.origin.x as i32, top as i32))
+    }
+
+    /// Cocoa-Rechteck (y von unten) als Rechteck von oben.
+    fn from_cocoa(r: NSRect) -> crate::geometry::Rect {
+        let top = screen_height() - (r.origin.y + r.size.height);
+        crate::geometry::Rect::new(
+            r.origin.x as i32,
+            top as i32,
+            r.size.width as i32,
+            r.size.height as i32,
+        )
+    }
+
+    /// Das NSWindow-Rechteck samt Titelleiste.
+    pub fn frame(window: &gtk::Window) -> Option<crate::geometry::Rect> {
+        let ns = ns_window(window)?;
+        // SAFETY: gültiges NSWindow von GDK, im Hauptthread.
+        let frame: NSRect = unsafe { msg_send![ns, frame] };
+        Some(from_cocoa(frame))
+    }
+
+    pub fn set_frame(window: &gtk::Window, frame: crate::geometry::Rect) -> bool {
+        let (Some(ns), Some(now)) = (ns_window(window), self::frame(window)) else {
+            return false;
+        };
+        // GTK setzt ein Fenster, dessen NSWindow von außen die Größe ändert,
+        // beim nächsten Layout auf seine Standardgröße zurück – also auch die
+        // anpassen (Inhalt = Rahmen ohne Titelleiste).
+        let titlebar = now.height - window.height();
+        window.set_default_size(frame.width, (frame.height - titlebar).max(1));
+        let y = screen_height() - f64::from(frame.y + frame.height);
+        let rect = NSRect::new(
+            NSPoint::new(f64::from(frame.x), y),
+            objc2_foundation::NSSize::new(f64::from(frame.width), f64::from(frame.height)),
+        );
+        // SAFETY: gültiges NSWindow von GDK, im Hauptthread.
+        unsafe {
+            let _: () = msg_send![ns, setFrame: rect, display: true];
+        }
+        true
+    }
+
+    /// `visibleFrame` des Bildschirms, auf dem das Fenster liegt (ohne
+    /// Menüleiste und Dock).
+    pub fn work_area(window: &gtk::Window) -> Option<crate::geometry::Rect> {
+        let ns = ns_window(window)?;
+        // SAFETY: gültiges NSWindow von GDK, im Hauptthread.
+        unsafe {
+            let screen: *mut AnyObject = msg_send![ns, screen];
+            if screen.is_null() {
+                return None;
+            }
+            let visible: NSRect = msg_send![screen, visibleFrame];
+            Some(from_cocoa(visible))
+        }
+    }
+
+    /// Kein eigener Vollbild-Space: der grüne Knopf zoomt das Fenster
+    /// (`NSWindowCollectionBehaviorFullScreenNone`), GTK meldet das als
+    /// „maximiert“.
+    pub fn prefer_zoom(window: &gtk::Window) {
+        let Some(ns) = ns_window(window) else {
+            return;
+        };
+        // SAFETY: gültiges NSWindow von GDK, im Hauptthread.
+        unsafe {
+            let behavior: usize = msg_send![ns, collectionBehavior];
+            // FullScreenPrimary (1<<7) weg, FullScreenNone (1<<9) dazu.
+            let behavior = (behavior & !(1 << 7)) | (1 << 9);
+            let _: () = msg_send![ns, setCollectionBehavior: behavior];
+        }
+    }
+
+    /// Der grüne Knopf (Zoom/Vollbild) – an oder aus.
+    pub fn set_maximizable(window: &gtk::Window, maximizable: bool) {
+        let Some(ns) = ns_window(window) else {
+            return;
+        };
+        // SAFETY: gültiges NSWindow von GDK, im Hauptthread.
+        unsafe {
+            // NSWindowZoomButton = 2
+            let button: *mut AnyObject = msg_send![ns, standardWindowButton: 2usize];
+            if !button.is_null() {
+                let _: () = msg_send![button, setEnabled: maximizable];
+            }
+        }
     }
 }
 
@@ -4816,7 +5390,17 @@ fn replace_word_before_cursor(view: &sourceview5::View, text: &str) {
 
 #[cfg(test)]
 mod tone_tests {
-    use super::{MAX_SIZE_OFFSET, apply_tone, size_offset};
+    use super::{MAX_SIZE_OFFSET, apply_tone, size_offset, without_maximize};
+
+    #[test]
+    fn decoration_layout_without_maximize() {
+        assert_eq!(
+            without_maximize("icon:minimize,maximize,close"),
+            "icon:minimize,close"
+        );
+        assert_eq!(without_maximize("close,maximize:menu"), "close:menu");
+        assert_eq!(without_maximize("menu:close"), "menu:close");
+    }
 
     #[test]
     fn size_offset_only_for_smaller_content() {

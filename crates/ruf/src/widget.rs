@@ -1040,6 +1040,51 @@ impl Widget {
         core::window_position(self.id)
     }
 
+    /// Sichtbares Rechteck eines angezeigten Fensters auf dem Bildschirm:
+    /// mit Titelleiste, Menüleiste und Rahmen, ohne den unsichtbaren Schatten
+    /// (Windows). Damit lassen sich Fenster bündig aneinanderlegen.
+    pub fn window_frame(&self) -> Option<Rect> {
+        core::window_frame(self.id)
+    }
+
+    /// Setzt Lage und Größe eines angezeigten Fensters so, dass sein
+    /// sichtbares Rechteck ([`Widget::window_frame`]) `frame` ist. `false`,
+    /// wenn das System es nicht erlaubt (Wayland) oder das Fenster nicht
+    /// angezeigt wird.
+    pub fn set_window_frame(&self, frame: Rect) -> bool {
+        core::set_window_frame(self.id, frame)
+    }
+
+    /// Arbeitsfläche des Bildschirms, auf dem das Fenster liegt: ohne
+    /// Taskleiste, Dock und Panels.
+    pub fn window_work_area(&self) -> Option<Rect> {
+        core::window_work_area(self.id)
+    }
+
+    /// Darf der Anwender das Fenster maximieren? `false` nimmt den Knopf weg,
+    /// wo das System es erlaubt, und hebt ein Maximieren (Doppelklick auf die
+    /// Titelleiste, Tastenkürzel) sofort wieder auf.
+    pub fn set_window_maximizable(&self, maximizable: bool) {
+        core::set_window_maximizable(self.id, maximizable)
+    }
+
+    /// Schatten eines Fensters an oder aus – nur wo GTK die Titelleiste selbst
+    /// zeichnet (Windows): der Schatten liegt dort als unsichtbarer Rand um
+    /// das Fenster, und GTK lässt ein Fenster samt Rand nicht breiter als den
+    /// Bildschirm werden. Ohne Schatten reicht es bis an die Bildschirmkanten
+    /// (dafür ohne Griffe zum Ziehen der Größe außen am Rand).
+    pub fn set_window_shadow(&self, shadow: bool) {
+        core::set_window_shadow(self.id, shadow)
+    }
+
+    /// Der Anwender will das Fenster maximieren. Liefert der Handler `true`,
+    /// hat er es selbst erledigt (z. B. eine eigene Anordnung) und das Fenster
+    /// behält seine normale Größe; bei `false` maximiert das System wie
+    /// gewohnt.
+    pub fn on_maximize_requested(&self, f: impl FnMut() -> bool + 'static) -> bool {
+        core::connect_maximize_requested(self.id, f)
+    }
+
     /// Fenster ohne Rahmen und Titelleiste (`false`), z. B. ein
     /// Startbildschirm. Vor dem Anzeigen setzen.
     pub fn set_window_decorated(&self, decorated: bool) {

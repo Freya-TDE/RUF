@@ -305,6 +305,20 @@ pub(crate) trait Backend {
     fn window_position(window: &Self::Native) -> Option<Point>;
     /// Fenster mit oder ohne Rahmen und Titelleiste (z. B. Startbildschirm).
     fn set_window_decorated(window: &Self::Native, decorated: bool);
+    /// Sichtbares Rechteck eines angezeigten Fensters auf dem Bildschirm –
+    /// mit Titelleiste und Rahmen, ohne unsichtbaren Schatten.
+    fn window_frame(window: &Self::Native) -> Option<Rect>;
+    /// Legt Lage und Größe so fest, dass das sichtbare Rechteck `frame` ist
+    /// (nur angezeigte Fenster); `false`, wenn das System es nicht erlaubt.
+    fn set_window_frame(window: &Self::Native, frame: Rect) -> bool;
+    /// Arbeitsfläche (ohne Taskleiste, Dock, Panels) des Bildschirms, auf dem
+    /// das Fenster liegt.
+    fn window_work_area(window: &Self::Native) -> Option<Rect>;
+    /// Darf das Fenster maximiert werden (Knopf, Doppelklick, Kürzel)?
+    fn set_window_maximizable(window: &Self::Native, maximizable: bool);
+    /// Schatten (und unsichtbarer Rand) eines Fensters, dessen Titelleiste
+    /// GTK selbst zeichnet, an oder aus.
+    fn set_window_shadow(window: &Self::Native, shadow: bool);
     /// Arbeitsbereich des Hauptbildschirms (für das Zentrieren).
     fn screen_rect() -> Option<Rect>;
 
