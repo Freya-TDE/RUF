@@ -48,3 +48,5 @@ RUF ist die Grundlage der Editor-Oberfläche des RAD-Tools
   API-Änderungen beide pflegen.
 - Die Nutzung durch KI-Assistenten mitdenken: Skills in `.agents/skills/` (offener Standard Agent Skills, `SKILL.md`).
 - Lizenz: MIT OR Apache-2.0 (nach Wahl des Nutzers).
+- `CHANGELOG.md` (Keep a Changelog, englisch): Änderungen unter `[Unreleased]`, beim Release
+  wird daraus `[<Version>] – <Datum>` mit Vergleichslink.
