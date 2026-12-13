@@ -627,7 +627,7 @@ as its node stays visible.
 
 ## `RnclTable` – table
 
-Native: GTK `GtkColumnView` · category *Input*
+Native: GTK `GtkColumnView` · category *Input* · since 0.4.4
 
 For long lists such as customers, articles or invoices. The table is virtualized:
 only visible rows get widgets, so tens of thousands of rows stay smooth. Every row

@@ -632,7 +632,7 @@ der Knoten erhalten, solange ihr Knoten sichtbar ist.
 
 ## `RnclTable` – Tabelle
 
-Nativ: GTK `GtkColumnView` · Kategorie *Input*
+Nativ: GTK `GtkColumnView` · Kategorie *Input* · seit 0.4.4
 
 Für lange Listen wie Kunden, Artikel oder Belege. Die Tabelle ist virtualisiert:
 nur die sichtbaren Zeilen bekommen Widgets, auch zehntausende Zeilen bleiben

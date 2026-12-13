@@ -8,7 +8,7 @@ the API documentation on [docs.rs](https://docs.rs/ruf).
 *Alle wichtigen Änderungen an RUF und RNCL, neueste Version oben. Die Einträge sind englisch wie die
 Commit-Messages; Erklärungen auf Deutsch stehen in der Doku unter `docs/`.*
 
-## [Unreleased]
+## [0.4.4] – 2026-12-13
 
 ### Added
 - `RnclTable` (`WidgetKind::Table`, GTK `GtkColumnView`): virtualized table for long lists. Columns with
@@ -133,6 +133,7 @@ First release on crates.io.
 - Automatic dialog answers for headless tests; skills in the open Agent Skills format
   (`.agents/skills`).
 
+[0.4.4]: https://github.com/Freya-TDE/RUF/compare/v0.4.3...v0.4.4
 [0.4.3]: https://github.com/Freya-TDE/RUF/compare/v0.4.2...v0.4.3
 [0.4.2]: https://github.com/Freya-TDE/RUF/compare/v0.4.0...v0.4.2
 [0.4.1]: https://github.com/Freya-TDE/RUF/compare/v0.4.0...v0.4.2
