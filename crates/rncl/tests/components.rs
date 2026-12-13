@@ -46,6 +46,7 @@ fn main() {
         ("tree_view", tree_view),
         ("table", table),
         ("table_many_rows", table_many_rows),
+        ("table_reorder", table_reorder),
         ("splitter", splitter),
         ("menus", menus),
         ("window_position", window_position),
@@ -1440,4 +1441,52 @@ fn table_many_rows() {
     );
     println!("  50.000 Zeilen füllen, sortieren, wählen: {elapsed:?}");
     window.hide();
+}
+
+/// Zeilen per Ziehen umordnen: nur eingeschaltet und ohne Sortierung; die
+/// Tabelle verschiebt selbst, wählt die Zeile und meldet Kennung und Stelle.
+fn table_reorder() {
+    let window = RnclWindow::new("Positionen");
+    let table = RnclTable::new(&window);
+    table.set_columns(vec![
+        Column::new("pos", "Pos.").sort(SortKind::None),
+        Column::new("text", "Artikel"),
+    ]);
+    let rows = ["a", "b", "c", "d"]
+        .iter()
+        .enumerate()
+        .map(|(i, id)| Row::new(id, vec![(i + 1).to_string(), id.to_uppercase()]))
+        .collect();
+    table.set_rows(rows);
+    let moved: Rc<RefCell<Vec<(String, usize)>>> = Rc::default();
+    let m = moved.clone();
+    table.on_row_moved(move |id, to| m.borrow_mut().push((id, to)));
+
+    // Aus: nichts passiert.
+    table.widget().simulate_table_row_move(0, 2);
+    assert_eq!(table.visible_rows(), ["a", "b", "c", "d"]);
+
+    table.set_reorderable(true);
+    assert!(table.is_reorderable());
+    table.widget().simulate_table_row_move(0, 2);
+    assert_eq!(table.visible_rows(), ["b", "c", "a", "d"]);
+    assert_eq!(table.selected().as_deref(), Some("a"));
+    table.widget().simulate_table_row_move(3, 0);
+    assert_eq!(table.visible_rows(), ["d", "b", "c", "a"]);
+    assert_eq!(
+        moved.borrow().as_slice(),
+        [("a".to_owned(), 2), ("d".to_owned(), 0)]
+    );
+
+    // Sortiert: Ziehen wirkt nicht; ohne Sortierung wieder.
+    table.sort_by(1, SortOrder::Ascending);
+    table.widget().simulate_table_row_move(0, 1);
+    assert_eq!(moved.borrow().len(), 2);
+    table.clear_sort();
+    table.widget().simulate_table_row_move(0, 1);
+    assert_eq!(table.visible_rows(), ["b", "d", "c", "a"]);
+    // Ungültige Stellen ändern nichts.
+    table.widget().simulate_table_row_move(9, 0);
+    table.widget().simulate_table_row_move(1, 1);
+    assert_eq!(moved.borrow().len(), 3);
 }

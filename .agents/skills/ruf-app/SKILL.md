@@ -62,7 +62,7 @@ fn main() {
 | `RnclScrollView` | `new(&parent)` | children in `content()`, `set_content_size(0, height)` |
 | `RnclImageBox` | `new(&parent)` | `set_file(path) -> io::Result`, `set_image`, `set_fit(ImageFit)`, `set_gamma`, `set_opacity`, `on_clicked` (default 96×96) |
 | `RnclImageScrollBox` | `new(&parent)` | `set_files(&[..]) -> Vec<unreadable>`, `set_images`, `set_layout(GalleryLayout)`, `set_thumb_size`, `set_spacing`, `current_index`, `current_file`, `on_current_index_changed` |
-| `RnclTable` | `new(&parent)` | `set_columns(vec![Column::new(name, title).width(..).align(Align::Right).sort(SortKind::Number)])`, `set_rows(vec![Row::new(id, cells).sort_key(col, key)])` (keeps selection by id, scroll position, sorting), `select(Some(id))`, `selected() -> Option`, `sort_by(col, SortOrder)`, `on_selection_changed(Option<String>)`, `on_row_activated` (double click/Enter), `on_context_menu`; virtualized, for tens of thousands of rows |
+| `RnclTable` | `new(&parent)` | `set_columns(vec![Column::new(name, title).width(..).align(Align::Right).sort(SortKind::Number)])`, `set_rows(vec![Row::new(id, cells).sort_key(col, key)])` (keeps selection by id, scroll position, sorting), `select(Some(id))`, `selected() -> Option`, `sort_by(col, SortOrder)`, `on_selection_changed(Option<String>)`, `on_row_activated` (double click/Enter), `on_context_menu`, `set_reorderable(true)` + `on_row_moved(id, new_index)` (drag rows, only unsorted; the table moves the row itself); virtualized, for tens of thousands of rows |
 
 All of them (trait `Component`, comes with the prelude): `set_position`, `set_size`,
 `set_geometry`, `show`, `hide`, `set_enabled`, `set_tool_tip`, `set_style_sheet`,

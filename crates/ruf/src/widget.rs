@@ -965,6 +965,27 @@ impl Widget {
         core::get(self.id, |n| n.table_sort).flatten()
     }
 
+    /// Zeilen per Ziehen mit der Maus umordnen (Vorgabe: aus). Wirkt nur ohne
+    /// Sortierung; die Tabelle verschiebt die Zeile selbst und meldet es über
+    /// `on_table_row_moved`.
+    pub fn set_table_reorderable(&self, reorderable: bool) {
+        core::set_table_reorderable(self.id, reorderable);
+    }
+
+    pub fn is_table_reorderable(&self) -> bool {
+        core::get(self.id, |n| n.table_reorderable).unwrap_or(false)
+    }
+
+    /// Eine Zeile wurde per Ziehen verschoben: Kennung und neue Stelle (ab 0).
+    pub fn on_table_row_moved(&self, f: impl FnMut(String, usize) + 'static) -> bool {
+        core::connect_table_row_moved(self.id, f)
+    }
+
+    /// Simuliert das Verschieben einer Zeile per Ziehen (Tests, Automatisierung).
+    pub fn simulate_table_row_move(&self, from: usize, to: usize) {
+        core::notify(self.id, core::Notify::TableRowMoved(from, to));
+    }
+
     /// Simuliert einen Klick auf einen Spaltenkopf (Tests, Automatisierung).
     pub fn simulate_table_sort(&self, column: usize, order: SortOrder) {
         core::notify(self.id, core::Notify::TableSort(column, order));

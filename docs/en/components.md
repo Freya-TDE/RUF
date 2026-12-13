@@ -669,6 +669,12 @@ table.sort_by(3, SortOrder::Descending); // like a click on the column header
   first) column; after a one-second pause the search starts over.
 - **Context menu:** `on_context_menu(|id, x, y| …)` as for the tree view (the row is
   then selected).
+- **Reordering by dragging** (since 0.4.5): `set_reorderable(true)`, e.g. for the items
+  of an invoice. While dragging a line shows where the row lands. Works only without
+  sorting (columns with `SortKind::None` or after `clear_sort`). The table moves the row
+  itself and reports `on_row_moved(|id, new_index| …)`; the application updates its data
+  (item numbers) and may refill with `set_rows` – afterwards the table selects the row.
+  Example with "Move up"/"Move down" buttons: `cargo run -p rncl --example positions`.
 - Anchors and light/dark like every component.
 
 Not included yet: multiple selection, editable cells, saving the column state (width,

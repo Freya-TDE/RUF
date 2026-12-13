@@ -8,6 +8,14 @@ the API documentation on [docs.rs](https://docs.rs/ruf).
 *Alle wichtigen Änderungen an RUF und RNCL, neueste Version oben. Die Einträge sind englisch wie die
 Commit-Messages; Erklärungen auf Deutsch stehen in der Doku unter `docs/`.*
 
+## [0.4.5] – 2026-12-13
+
+### Added
+- `RnclTable`: reorder rows by dragging (`set_reorderable`, `on_row_moved`; `Widget::set_table_reorderable`,
+  `on_table_row_moved`, `simulate_table_row_move`). A line shows where the row lands; works only without
+  sorting. The table moves the row, reports it, then selects it. Example `positions` (item list with
+  move up/down buttons).
+
 ## [0.4.4] – 2026-12-13
 
 ### Added
@@ -133,6 +141,7 @@ First release on crates.io.
 - Automatic dialog answers for headless tests; skills in the open Agent Skills format
   (`.agents/skills`).
 
+[0.4.5]: https://github.com/Freya-TDE/RUF/compare/v0.4.4...v0.4.5
 [0.4.4]: https://github.com/Freya-TDE/RUF/compare/v0.4.3...v0.4.4
 [0.4.3]: https://github.com/Freya-TDE/RUF/compare/v0.4.2...v0.4.3
 [0.4.2]: https://github.com/Freya-TDE/RUF/compare/v0.4.0...v0.4.2

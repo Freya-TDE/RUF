@@ -2519,6 +2519,7 @@ impl Backend for Gtk {
             };
             let selection = t.selection.downgrade();
             let outer = t.scroll.downgrade();
+            let view = t.view.downgrade();
             factory.connect_setup(move |_, item| {
                 let Some(item) = item.downcast_ref::<gtk::ListItem>() else {
                     return;
@@ -2556,6 +2557,7 @@ impl Backend for Gtk {
                     );
                 });
                 label.add_controller(click);
+                table_row_drag(id, &label, item, &view);
                 item.set_child(Some(&label));
             });
             factory.connect_bind(move |_, item| {
@@ -2649,6 +2651,16 @@ impl Backend for Gtk {
         t.view.sort_by_column(None, gtk::SortType::Ascending);
         if column.is_some() {
             t.view.sort_by_column(column.as_ref(), order);
+        }
+    }
+
+    fn set_table_reorderable(native: &GtkNative, reorderable: bool) {
+        if let Inner::Table(t) = &native.inner {
+            if reorderable {
+                t.view.add_css_class(TABLE_REORDERABLE);
+            } else {
+                t.view.remove_css_class(TABLE_REORDERABLE);
+            }
         }
     }
 
@@ -3409,6 +3421,96 @@ fn draw_shapes(area: &gtk::DrawingArea, cr: &gtk::cairo::Context, shapes: &[Shap
     }
 }
 
+/// Markiert eine Tabelle, deren Zeilen sich per Ziehen umordnen lassen.
+const TABLE_REORDERABLE: &str = "ruf-reorderable";
+
+/// Inhalt beim Ziehen einer Tabellenzeile: Tabelle und Stelle der Zeile (nur
+/// innerhalb des Programms bekannt, damit andere Programme nichts annehmen).
+#[derive(Clone, Debug, glib::Boxed)]
+#[boxed_type(name = "RufTableRowDrag")]
+struct TableRowDrag(Id, u32);
+
+/// Die Zeile, zu der eine Zelle gehört (`GtkColumnViewRowWidget`).
+fn table_row_widget(cell: &gtk::Widget) -> Option<gtk::Widget> {
+    cell.parent().and_then(|c| c.parent())
+}
+
+/// Ziehen und Ablegen von Zeilen über jede Zelle: Quelle (nur, wenn die
+/// Tabelle umordnen darf) und Ziel mit Einfügelinie über bzw. unter der Zeile.
+fn table_row_drag(
+    id: Id,
+    label: &gtk::Label,
+    item: &gtk::ListItem,
+    view: &glib::WeakRef<gtk::ColumnView>,
+) {
+    let source = gtk::DragSource::new();
+    source.set_actions(gdk::DragAction::MOVE);
+    let (row, v) = (item.downgrade(), view.clone());
+    source.connect_prepare(move |_, _, _| {
+        v.upgrade().filter(|v| v.has_css_class(TABLE_REORDERABLE))?;
+        let position = row.upgrade()?.position();
+        Some(gdk::ContentProvider::for_value(
+            &TableRowDrag(id, position).to_value(),
+        ))
+    });
+    source.connect_drag_begin(|source, _| {
+        if let Some(row) = source.widget().as_ref().and_then(table_row_widget) {
+            let image = gtk::WidgetPaintable::new(Some(&row)).current_image();
+            source.set_icon(Some(&image), 16, row.height() / 2);
+        }
+    });
+    // Ohne Rückfahr-Animation (siehe `watch_drag_end`, Windows 11).
+    source.connect_drag_cancel(|_, _, _| true);
+    source.connect_drag_end(|_, drag, _| gtk::DragIcon::for_drag(drag).set_visible(false));
+    label.add_controller(source);
+
+    let target = gtk::DropTarget::new(TableRowDrag::static_type(), gdk::DragAction::MOVE);
+    let mark = |target: &gtk::DropTarget, y: Option<f64>| {
+        let Some(cell) = target.widget() else {
+            return;
+        };
+        let Some(row) = table_row_widget(&cell) else {
+            return;
+        };
+        row.remove_css_class("ruf-drop-before");
+        row.remove_css_class("ruf-drop-after");
+        if let Some(y) = y {
+            row.add_css_class(if y < f64::from(cell.height()) / 2.0 {
+                "ruf-drop-before"
+            } else {
+                "ruf-drop-after"
+            });
+        }
+    };
+    target.connect_motion(move |t, _, y| {
+        mark(t, Some(y));
+        gdk::DragAction::MOVE
+    });
+    target.connect_leave(move |t| mark(t, None));
+    let row = item.downgrade();
+    target.connect_drop(move |t, value, _, y| {
+        mark(t, None);
+        let (Ok(TableRowDrag(from_id, from)), Some(row)) =
+            (value.get::<TableRowDrag>(), row.upgrade())
+        else {
+            return false;
+        };
+        if from_id != id {
+            return false;
+        }
+        let height = t.widget().map_or(0, |w| w.height());
+        let after = y >= f64::from(height) / 2.0;
+        // Einfügestelle vor dem Entfernen → Stelle nach dem Verschieben.
+        let insert = row.position() + u32::from(after);
+        let to = if insert > from { insert - 1 } else { insert };
+        if to != from {
+            notify(id, Notify::TableRowMoved(from as usize, to as usize));
+        }
+        true
+    });
+    label.add_controller(target);
+}
+
 /// Sortierpfeil im Spaltenkopf der Tabelle. Nicht jedes Thema zeichnet ihn
 /// (z. B. GTK mit den Farben von KDE): darum gibt RUF das Symbol selbst vor.
 fn install_table_css() {
@@ -3425,7 +3527,10 @@ fn install_table_css() {
     provider.load_from_string(
         "columnview.ruf-table header button sort-indicator { min-width: 16px; min-height: 16px; }\n\
          columnview.ruf-table header button sort-indicator.ascending { -gtk-icon-source: -gtk-icontheme('pan-up-symbolic'); }\n\
-         columnview.ruf-table header button sort-indicator.descending { -gtk-icon-source: -gtk-icontheme('pan-down-symbolic'); }\n",
+         columnview.ruf-table header button sort-indicator.descending { -gtk-icon-source: -gtk-icontheme('pan-down-symbolic'); }\n\
+         columnview.ruf-table row label:drop(active) { box-shadow: none; }\n\
+         columnview.ruf-table row.ruf-drop-before { box-shadow: inset 0 2px @theme_selected_bg_color; }\n\
+         columnview.ruf-table row.ruf-drop-after { box-shadow: inset 0 -2px @theme_selected_bg_color; }\n",
     );
     gtk::style_context_add_provider_for_display(
         &display,

@@ -676,6 +676,13 @@ table.sort_by(3, SortOrder::Descending); // wie ein Klick auf den Spaltenkopf
   ersten) Spalte; nach einer Sekunde Pause beginnt die Suche neu.
 - **Kontextmenü:** `on_context_menu(|id, x, y| …)` wie bei der Baumansicht (die Zeile
   ist dann gewählt).
+- **Umordnen per Ziehen** (seit 0.4.5): `set_reorderable(true)`, z. B. für die Positionen
+  eines Belegs. Eine Linie zeigt beim Ziehen, wo die Zeile landet. Wirkt nur ohne
+  Sortierung (Spalten mit `SortKind::None` oder nach `clear_sort`). Die Tabelle
+  verschiebt die Zeile selbst und meldet `on_row_moved(|id, neue_stelle| …)`; die
+  Anwendung zieht ihre Daten nach (Positionsnummern) und füllt bei Bedarf mit `set_rows`
+  neu – danach wählt die Tabelle die Zeile. Beispiel mit Knöpfen „Nach oben“/„Nach unten“:
+  `cargo run -p rncl --example positions`.
 - Anker und Hell/Dunkel wie bei allen Komponenten.
 
 Noch nicht enthalten: Mehrfachauswahl, bearbeitbare Zellen, Spaltenzustand speichern

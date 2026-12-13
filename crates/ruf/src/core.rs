@@ -155,6 +155,9 @@ pub(crate) enum Notify {
     /// Tabelle: Klick auf den Kopf der Spalte `n` (Sortierung, vom Toolkit
     /// angezeigt); der Kern sortiert die Zeilen.
     TableSort(usize, SortOrder),
+    /// Tabelle: die Zeile an Stelle `von` wurde an die Stelle `nach` gezogen
+    /// (Stelle nach dem Verschieben, in Anzeigereihenfolge).
+    TableRowMoved(usize, usize),
 }
 
 type Callback<F> = Rc<RefCell<F>>;
@@ -184,6 +187,7 @@ enum Handler {
     TabClose(Callback<dyn FnMut(i32)>),
     TabDetach(Callback<dyn FnMut(i32)>),
     TabMove(Callback<dyn FnMut(i32, i32)>),
+    TableRowMoved(Callback<dyn FnMut(String, usize)>),
 }
 
 /// Ein Signal, das ein Widget anbieten kann.
@@ -212,6 +216,7 @@ pub(crate) enum Signal {
     TabClose,
     TabDetach,
     TabMove,
+    TableRowMoved,
 }
 
 impl Signal {
@@ -245,6 +250,7 @@ impl Signal {
             Signal::Drop => matches!(kind, K::Canvas | K::Window | K::Container | K::TabView),
             Signal::ContextMenu | Signal::DragCancelled => true,
             Signal::TabClose | Signal::TabDetach | Signal::TabMove => kind == K::TabView,
+            Signal::TableRowMoved => kind == K::Table,
         }
     }
 }
@@ -305,6 +311,8 @@ pub(crate) struct Node {
     pub table_rows: Vec<std::rc::Rc<Row>>,
     pub table_shown: Vec<std::rc::Rc<Row>>,
     pub table_sort: Option<(usize, SortOrder)>,
+    /// Zeilen lassen sich per Ziehen umordnen (wirksam ohne Sortierung).
+    pub table_reorderable: bool,
     /// Menüleiste eines Fensters.
     pub menu_bar: MenuBar,
     /// Sprache und Zeilenmarken eines Code-Editors.
@@ -502,6 +510,7 @@ fn new_node(kind: WidgetKind, native: Native, parent: Option<Id>, geometry: Rect
         table_rows: Vec::new(),
         table_shown: Vec::new(),
         table_sort: None,
+        table_reorderable: false,
         menu_bar: Vec::new(),
         language: String::new(),
         line_marks: Vec::new(),
@@ -1072,6 +1081,7 @@ pub(crate) fn notify(id: Id, event: Notify) {
             Handler::TextInput(f) => Some(f.clone()),
             _ => None,
         }),
+        Notify::TableRowMoved(from, to) => move_table_row(id, from, to),
         Notify::TableSort(column, order) => {
             let sort = Some((column, order));
             update(id, |n| n.table_sort = sort);
@@ -1920,11 +1930,14 @@ fn refresh_table(id: Id, reveal: bool) {
         .as_ref()
         .and_then(|s| shown.iter().position(|r| &r.id == s))
         .map_or(-1, |i| i as i32);
-    update(id, |n| {
+    let reorderable = update(id, |n| {
         n.tree_rows = shown.iter().map(|r| r.id.clone()).collect();
         n.table_shown = shown.clone();
-    });
+        n.table_reorderable && n.table_sort.is_none()
+    })
+    .unwrap_or(false);
     setter(|| {
+        Platform::set_table_reorderable(&native, reorderable);
         Platform::set_table_rows(&native, &shown);
         Platform::set_current_index(&native, WidgetKind::Table, index);
         if reveal && index >= 0 {
@@ -1969,6 +1982,61 @@ pub(crate) fn sort_table(id: Id, sort: Option<(usize, SortOrder)>) {
     update(id, |n| n.table_sort = sort);
     setter(|| Platform::set_table_sort(&native, sort));
     refresh_table(id, true);
+}
+
+/// Zeilen per Ziehen umordnen ein/aus. Wirksam nur ohne Sortierung (in einer
+/// sortierten Ansicht hätte eine verschobene Zeile keinen festen Platz).
+pub(crate) fn set_table_reorderable(id: Id, reorderable: bool) {
+    let Some((native, WidgetKind::Table)) = native(id) else {
+        return;
+    };
+    let effective = update(id, |n| {
+        n.table_reorderable = reorderable;
+        reorderable && n.table_sort.is_none()
+    })
+    .unwrap_or(false);
+    setter(|| Platform::set_table_reorderable(&native, effective));
+}
+
+/// Verschiebt die Zeile an Stelle `from` an die Stelle `to` (beide in
+/// Anzeigereihenfolge, `to` nach dem Verschieben), wählt sie und meldet es.
+fn move_table_row(id: Id, from: usize, to: usize) {
+    let moved = update(id, |n| {
+        if !n.table_reorderable || n.table_sort.is_some() || from == to {
+            return None;
+        }
+        // Ohne Sortierung ist die Anzeige die Reihenfolge der Zeilen.
+        if from >= n.table_rows.len() || to >= n.table_rows.len() {
+            return None;
+        }
+        let row = n.table_rows.remove(from);
+        let row_id = row.id.clone();
+        n.table_rows.insert(to, row);
+        Some(row_id)
+    })
+    .flatten();
+    let Some(row_id) = moved else {
+        return;
+    };
+    refresh_table(id, false);
+    // Erst die Anwendung ihre Daten nachziehen lassen, dann die Zeile wählen:
+    // so sieht `on_selection_changed` schon den neuen Stand.
+    fire(
+        handlers(id, |h| match h {
+            Handler::TableRowMoved(f) => Some(f.clone()),
+            _ => None,
+        }),
+        |f| f(row_id.clone(), to),
+    );
+    select_tree_item(id, Some(&row_id));
+}
+
+pub(crate) fn connect_table_row_moved(id: Id, f: impl FnMut(String, usize) + 'static) -> bool {
+    add_handler(
+        id,
+        Signal::TableRowMoved,
+        Handler::TableRowMoved(Rc::new(RefCell::new(f))),
+    )
 }
 
 /// Typeahead: wählt die erste Zeile ab der Auswahl, deren Text in der

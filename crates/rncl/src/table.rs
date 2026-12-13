@@ -117,6 +117,25 @@ impl RnclTable {
         self.widget.table_sort()
     }
 
+    /// Zeilen per Ziehen mit der Maus umordnen (Vorgabe: aus), z. B. Positionen
+    /// eines Belegs. Wirkt nur ohne Sortierung (nach [`clear_sort`](Self::clear_sort);
+    /// Spalten mit `SortKind::None` lassen sich gar nicht sortieren). Die Tabelle
+    /// verschiebt die Zeile selbst, wählt sie und meldet es über
+    /// [`on_row_moved`](Self::on_row_moved).
+    pub fn set_reorderable(&self, reorderable: bool) {
+        self.widget.set_table_reorderable(reorderable);
+    }
+
+    pub fn is_reorderable(&self) -> bool {
+        self.widget.is_table_reorderable()
+    }
+
+    /// Eine Zeile wurde per Ziehen verschoben: Kennung und neue Stelle (ab 0)
+    /// – die Anwendung zieht ihre eigenen Daten nach (z. B. Positionsnummern).
+    pub fn on_row_moved(&self, f: impl FnMut(String, usize) + 'static) {
+        self.widget.on_table_row_moved(f);
+    }
+
     /// Auswahlwechsel mit der Kennung (`None` = keine Auswahl), per Maus,
     /// Tastatur oder Code.
     pub fn on_selection_changed(&self, mut f: impl FnMut(Option<String>) + 'static) {

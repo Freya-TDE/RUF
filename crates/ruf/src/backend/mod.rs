@@ -223,6 +223,9 @@ pub(crate) trait Backend {
     fn set_table_rows(native: &Self::Native, rows: &[std::rc::Rc<Row>]);
     /// Sortieranzeige im Spaltenkopf (`None` = keine).
     fn set_table_sort(native: &Self::Native, sort: Option<(usize, SortOrder)>);
+    /// Zeilen lassen sich per Ziehen umordnen; das Backend zeigt beim Ziehen,
+    /// wo die Zeile landet, und meldet das Ablegen als `Notify::TableRowMoved`.
+    fn set_table_reorderable(native: &Self::Native, reorderable: bool);
     /// Holt die Zeile `index` in den sichtbaren Bereich (und den Tastaturfokus
     /// innerhalb der Tabelle auf sie).
     fn table_scroll_to(native: &Self::Native, index: usize);
