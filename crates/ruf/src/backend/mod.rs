@@ -27,6 +27,7 @@ use crate::dialog::FileFilter;
 use crate::geometry::{Point, Rect, Size};
 use crate::menu::{Menu, MenuBar};
 use crate::style::{Color, Style};
+use crate::table::{Column, Row, SortOrder};
 use crate::text::{KeySpec, Span};
 use crate::tree::TreeRow;
 
@@ -213,6 +214,18 @@ pub(crate) trait Backend {
     /// danach über `set_current_index`). Auf-/Zuklappen meldet das Backend
     /// als `Notify::TreeToggled(zeile)`.
     fn set_tree_rows(native: &Self::Native, rows: &[TreeRow]);
+    /// Spalten einer Tabelle (ersetzt die bisherigen). Klicks auf einen
+    /// sortierbaren Spaltenkopf meldet das Backend als `Notify::TableSort`,
+    /// getippte Zeichen (gesammelt, nach einer Pause neu) als `Notify::Text`.
+    fn set_table_columns(native: &Self::Native, columns: &[Column]);
+    /// Zeilen einer Tabelle in Anzeigereihenfolge; die Scrollposition bleibt
+    /// (Auswahl setzt der Kern danach über `set_current_index`).
+    fn set_table_rows(native: &Self::Native, rows: &[std::rc::Rc<Row>]);
+    /// Sortieranzeige im Spaltenkopf (`None` = keine).
+    fn set_table_sort(native: &Self::Native, sort: Option<(usize, SortOrder)>);
+    /// Holt die Zeile `index` in den sichtbaren Bereich (und den Tastaturfokus
+    /// innerhalb der Tabelle auf sie).
+    fn table_scroll_to(native: &Self::Native, index: usize);
     /// Menüleiste eines Fensters; gewählte Einträge (auch per Kürzel) meldet
     /// das Backend als `Notify::Menu(id)` für das Fenster.
     fn set_menu_bar(window: &Self::Native, bar: &MenuBar);

@@ -44,6 +44,8 @@ fn main() {
         ("text_area_code_editor", text_area_code_editor),
         ("canvas_shapes_and_input", canvas_shapes_and_input),
         ("tree_view", tree_view),
+        ("table", table),
+        ("table_many_rows", table_many_rows),
         ("splitter", splitter),
         ("menus", menus),
         ("window_position", window_position),
@@ -191,7 +193,7 @@ fn properties() {
 
 fn registry_create() {
     let registry = rncl::registry();
-    assert_eq!(registry.len(), 22);
+    assert_eq!(registry.len(), 23);
     assert!(registry.categories().contains(&"Container"));
 
     let window = registry.create("RnclWindow", None).unwrap();
@@ -475,6 +477,7 @@ fn kinds_and_classes() {
         ("RnclScrollView", WidgetKind::ScrollArea),
         ("RnclImageBox", WidgetKind::Image),
         ("RnclImageScrollBox", WidgetKind::ImageGallery),
+        ("RnclTable", WidgetKind::Table),
     ];
     for (type_name, kind) in expected {
         let c = registry.create(type_name, Some(window.widget())).unwrap();
@@ -1276,4 +1279,165 @@ fn image_scroll_box() {
     for f in [a, b] {
         let _ = std::fs::remove_file(f);
     }
+}
+
+fn customers() -> Vec<Row> {
+    let row = |id: &str, nr: &str, name: &str, open: &str| {
+        Row::new(id, vec![nr.into(), name.into(), open.into()])
+    };
+    vec![
+        row("u1", "10001", "Zander GmbH", "10,00 €"),
+        row("u2", "10002", "Ärztehaus Süd", "9,00 €"),
+        row("u3", "10003", "Bäckerei Schäfer", "1.234,56 €"),
+        row("u4", "10004", "Albrecht", "").with_color(Color::rgb(0x99, 0x99, 0x99)),
+    ]
+}
+
+fn table() {
+    let window = RnclWindow::new("Tabelle");
+    let table = RnclTable::new(&window);
+    table.set_geometry(0, 0, 400, 200);
+    assert_eq!(table.widget().class_name(), "GtkColumnView");
+    table.set_columns(vec![
+        Column::new("nr", "Kd.-Nr.").width(80).align(Align::Right),
+        Column::new("name", "Name").width(220).stretch(),
+        Column::new("offen", "Offen")
+            .width(100)
+            .align(Align::Right)
+            .sort(SortKind::Number),
+    ]);
+    table.set_rows(customers());
+    assert_eq!(table.row_count(), 4);
+    assert_eq!(table.column_index("offen"), Some(2));
+    assert_eq!(table.visible_rows(), ["u1", "u2", "u3", "u4"]);
+    assert_eq!(table.row("u3").unwrap().cell(1), "Bäckerei Schäfer");
+
+    let selections: Rc<RefCell<Vec<Option<String>>>> = Rc::default();
+    let s = selections.clone();
+    table.on_selection_changed(move |id| s.borrow_mut().push(id));
+    let activated: Rc<RefCell<Vec<String>>> = Rc::default();
+    let a = activated.clone();
+    table.on_row_activated(move |id| a.borrow_mut().push(id));
+
+    // Beträge numerisch, leere Zellen am Ende – in beiden Richtungen.
+    table.sort_by(2, SortOrder::Ascending);
+    assert_eq!(table.visible_rows(), ["u2", "u1", "u3", "u4"]);
+    table.widget().simulate_table_sort(2, SortOrder::Descending);
+    assert_eq!(table.sort(), Some((2, SortOrder::Descending)));
+    assert_eq!(table.visible_rows(), ["u3", "u1", "u2", "u4"]);
+    // Text in deutscher Reihenfolge: Ä wie A.
+    table.sort_by(1, SortOrder::Ascending);
+    assert_eq!(table.visible_rows(), ["u4", "u2", "u3", "u1"]);
+
+    // Die Auswahl hängt an der Kennung: sie bleibt beim Umsortieren und Neuladen.
+    table.select(Some("u3"));
+    assert_eq!(table.selected().as_deref(), Some("u3"));
+    table.clear_sort();
+    assert_eq!(table.visible_rows(), ["u1", "u2", "u3", "u4"]);
+    assert_eq!(table.selected().as_deref(), Some("u3"));
+    table.set_rows(customers().into_iter().rev().collect());
+    assert_eq!(table.selected().as_deref(), Some("u3"));
+    table.widget().activate_tree_item();
+    assert_eq!(activated.borrow().as_slice(), ["u3"]);
+
+    // Filtern entfernt die gewählte Zeile: keine Auswahl, gemeldet als None.
+    table.set_rows(customers().into_iter().filter(|r| r.id != "u3").collect());
+    assert_eq!(table.selected(), None);
+    assert_eq!(
+        selections.borrow().as_slice(),
+        [Some("u3".to_owned()), None]
+    );
+
+    // Typeahead in der sortierten (sonst ersten) Spalte.
+    table.sort_by(1, SortOrder::Ascending);
+    table.widget().simulate_typeahead("är");
+    assert_eq!(table.selected().as_deref(), Some("u2"));
+    table.widget().simulate_typeahead("z");
+    assert_eq!(table.selected().as_deref(), Some("u1"));
+
+    // Rechtsklick meldet die gewählte Zeile und die Position.
+    let context: Rc<RefCell<Vec<(String, i32, i32)>>> = Rc::default();
+    let c = context.clone();
+    table.on_context_menu(move |id, x, y| c.borrow_mut().push((id, x, y)));
+    table.widget().simulate_mouse(MouseEvent {
+        action: MouseAction::Pressed,
+        x: 30,
+        y: 50,
+        button: 3,
+        modifiers: ruf::Modifiers::default(),
+    });
+    assert_eq!(context.borrow().as_slice(), [("u1".to_owned(), 30, 50)]);
+
+    // Weniger Spalten: die Sortierung nach der weggefallenen fällt weg.
+    table.sort_by(2, SortOrder::Ascending);
+    table.set_columns(vec![Column::new("nr", "Kd.-Nr.")]);
+    assert_eq!(table.sort(), None);
+    // Unbekannte Spalten und Kennungen ändern nichts.
+    table.sort_by(5, SortOrder::Ascending);
+    assert_eq!(table.sort(), None);
+    table.select(Some("gibt es nicht"));
+    assert_eq!(table.selected(), None);
+}
+
+/// Zehntausende Zeilen: Füllen, Sortieren und Auswählen bleiben schnell,
+/// weil nur die sichtbaren Zeilen Widgets bekommen.
+fn table_many_rows() {
+    let window = RnclWindow::new("Viele Zeilen");
+    window.set_size(500, 300);
+    let table = RnclTable::new(&window);
+    table.set_geometry(0, 0, 500, 300);
+    table.set_columns(vec![
+        Column::new("nr", "Nr.")
+            .align(Align::Right)
+            .sort(SortKind::Number),
+        Column::new("datum", "Datum").sort(SortKind::Date),
+        Column::new("betrag", "Betrag")
+            .align(Align::Right)
+            .sort(SortKind::Number),
+    ]);
+    let rows: Vec<Row> = (0..50_000u32)
+        .map(|i| {
+            let cents = (i * 7919) % 1_000_000;
+            Row::new(
+                format!("id-{i}"),
+                vec![
+                    i.to_string(),
+                    format!("{:02}.{:02}.2026", i % 28 + 1, i % 12 + 1),
+                    format!("{},{:02} €", cents / 100, cents % 100),
+                ],
+            )
+            .sort_key(2, cents)
+        })
+        .collect();
+    window.show();
+    let start = std::time::Instant::now();
+    table.set_rows(rows);
+    table.sort_by(2, SortOrder::Descending);
+    table.select(Some("id-25000"));
+    let elapsed = start.elapsed();
+    // Zeichnen lassen (die sichtbaren Zeilen entstehen erst jetzt).
+    Application::process_events();
+    assert_eq!(table.row_count(), 50_000);
+    assert_eq!(table.selected().as_deref(), Some("id-25000"));
+    // Absteigend nach dem Sortierschlüssel (Cent), nicht nach dem Text.
+    let cents = |id: &str| -> u32 {
+        table.row(id).unwrap().sort_keys[2]
+            .as_deref()
+            .unwrap()
+            .parse()
+            .unwrap()
+    };
+    let shown = table.visible_rows();
+    assert!(
+        shown
+            .windows(2)
+            .take(500)
+            .all(|w| cents(&w[0]) >= cents(&w[1]))
+    );
+    assert!(
+        elapsed < std::time::Duration::from_secs(5),
+        "50.000 Zeilen brauchten {elapsed:?}"
+    );
+    println!("  50.000 Zeilen füllen, sortieren, wählen: {elapsed:?}");
+    window.hide();
 }

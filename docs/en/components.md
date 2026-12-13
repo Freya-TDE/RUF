@@ -625,6 +625,56 @@ tree.on_context_menu(move |id, x, y| {
 Nodes are addressed by their id; the selection survives replacing the nodes as long
 as its node stays visible.
 
+## `RnclTable` – table
+
+Native: GTK `GtkColumnView` · category *Input*
+
+For long lists such as customers, articles or invoices. The table is virtualized:
+only visible rows get widgets, so tens of thousands of rows stay smooth. Every row
+carries an id (e.g. a UUID); selection and events report it.
+
+```rust
+let table = RnclTable::new(&panel);
+table.set_columns(vec![
+    Column::new("nr", "No.").width(80).align(Align::Right).sort(SortKind::Number),
+    Column::new("name", "Name").width(220).stretch(),         // takes the remaining space
+    Column::new("since", "Customer since").width(110).sort(SortKind::Date),
+    Column::new("open", "Open").width(100).min_width(60).align(Align::Right).sort(SortKind::Number),
+]);
+table.set_rows(vec![
+    Row::new(id, vec!["10001".into(), "Schäfer family".into(), "07.07.2021".into(), "1.234,56 €".into()])
+        .sort_key(3, "1234.56"),                     // sorts by the key, shows the text
+    Row::new(id2, vec![/* … */]).with_color(Color::rgb(0xd0, 0x30, 0x30)), // e.g. overdue
+]);
+table.on_selection_changed(|id: Option<String>| { /* fill the form */ });
+table.on_row_activated(|id| { /* double click / Enter: open for editing */ });
+table.select(Some(&id));                 // e.g. the same row again after saving
+table.sort_by(3, SortOrder::Descending); // like a click on the column header
+```
+
+- **Columns:** title, width, minimum width, alignment (`Align::Right` for amounts and
+  numbers), `stretch()` for the remaining space; the width can be dragged with the
+  mouse (`fixed()` prevents it).
+- **Sorting:** a click on the column header sorts, a second click reverses, an arrow
+  shows the direction. Per column `SortKind::Text` (German order: Ä like A, ß like ss,
+  “Invoice 2” before “Invoice 10”), `Number` (“1.234,56 €”, “-3,5”), `Date`
+  (“13.12.2026”, “2026-12-13T14:30”) or `None`. Empty or unreadable cells always come
+  last. With `Row::sort_key` a cell sorts by its own key instead of the displayed
+  text – the table sorts correctly without knowing the program's types.
+- **Replacing data:** `set_rows` refills the table (e.g. while filtering as you type);
+  sorting, scroll position and selection stay. If the selected row is gone,
+  `on_selection_changed` reports `None`.
+- **Keyboard:** arrow keys, Page Up/Down, Home/End, Enter (like a double click) and
+  type-ahead: typing jumps to the first matching row in the sorted (otherwise the
+  first) column; after a one-second pause the search starts over.
+- **Context menu:** `on_context_menu(|id, x, y| …)` as for the tree view (the row is
+  then selected).
+- Anchors and light/dark like every component.
+
+Not included yet: multiple selection, editable cells, saving the column state (width,
+order, visibility), a footer with totals. Example:
+`cargo run -p rncl --example table` (20,000 customers with a search field).
+
 ## Styling
 
 `set_style_sheet` (or the property `style_sheet`) understands the same CSS subset on

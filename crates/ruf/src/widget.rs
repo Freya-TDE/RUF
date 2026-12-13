@@ -8,6 +8,7 @@ use crate::geometry::{Point, Rect, Size};
 use crate::menu::{Menu, MenuBar};
 use crate::style::Color;
 use crate::style::Style;
+use crate::table::{Column, Row, SortOrder};
 use crate::text::HighlightRule;
 use crate::tree::TreeItem;
 
@@ -871,6 +872,8 @@ impl Widget {
     }
 
     // --- Baumansicht ([`WidgetKind::TreeView`]) ------------------------------
+    //
+    // Auswahl, Aktivieren und sichtbare Zeilen gelten auch für die Tabelle.
 
     /// Ersetzt alle Knoten; eine Auswahl bleibt erhalten, wenn ihr Knoten
     /// sichtbar bleibt.
@@ -915,6 +918,61 @@ impl Widget {
     /// Doppelklick bzw. Enter auf einem Knoten.
     pub fn on_tree_item_activated(&self, f: impl FnMut(String) + 'static) -> bool {
         core::connect_tree_activated(self.id, f)
+    }
+
+    // --- Tabelle ([`WidgetKind::Table`]) --------------------------------------
+
+    /// Spalten der Tabelle (ersetzt die bisherigen; eine Sortierung nach einer
+    /// Spalte, die es nicht mehr gibt, fällt weg).
+    pub fn set_table_columns(&self, columns: Vec<Column>) {
+        core::set_table_columns(self.id, columns);
+    }
+
+    pub fn table_columns(&self) -> Vec<Column> {
+        core::get(self.id, |n| n.table_columns.clone()).unwrap_or_default()
+    }
+
+    /// Ersetzt alle Zeilen. Sortierung, Scrollposition und Auswahl (über die
+    /// Kennung) bleiben; fehlt die gewählte Zeile, gibt es keine Auswahl mehr
+    /// (gemeldet über `on_tree_selection_changed` mit leerer Kennung).
+    pub fn set_table_rows(&self, rows: Vec<Row>) {
+        core::set_table_rows(self.id, rows);
+    }
+
+    /// Anzahl der Zeilen.
+    pub fn table_row_count(&self) -> usize {
+        core::get(self.id, |n| n.table_rows.len()).unwrap_or(0)
+    }
+
+    /// Die Zeile mit dieser Kennung.
+    pub fn table_row(&self, id: &str) -> Option<Row> {
+        core::get(self.id, |n| {
+            n.table_rows
+                .iter()
+                .find(|r| r.id == id)
+                .map(|r| Row::clone(r))
+        })
+        .flatten()
+    }
+
+    /// Sortiert nach Spalte `column` (`None` = Reihenfolge wie geliefert);
+    /// die Auswahl bleibt und wird sichtbar.
+    pub fn sort_table(&self, sort: Option<(usize, SortOrder)>) {
+        core::sort_table(self.id, sort);
+    }
+
+    pub fn table_sort(&self) -> Option<(usize, SortOrder)> {
+        core::get(self.id, |n| n.table_sort).flatten()
+    }
+
+    /// Simuliert einen Klick auf einen Spaltenkopf (Tests, Automatisierung).
+    pub fn simulate_table_sort(&self, column: usize, order: SortOrder) {
+        core::notify(self.id, core::Notify::TableSort(column, order));
+    }
+
+    /// Simuliert Tippen in der Tabelle (Typeahead, Tests).
+    pub fn simulate_typeahead(&self, prefix: &str) {
+        core::notify(self.id, core::Notify::Text(prefix.to_owned()));
     }
 
     // --- Menüs -------------------------------------------------------------

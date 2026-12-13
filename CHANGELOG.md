@@ -8,6 +8,17 @@ the API documentation on [docs.rs](https://docs.rs/ruf).
 *Alle wichtigen Änderungen an RUF und RNCL, neueste Version oben. Die Einträge sind englisch wie die
 Commit-Messages; Erklärungen auf Deutsch stehen in der Doku unter `docs/`.*
 
+## [Unreleased]
+
+### Added
+- `RnclTable` (`WidgetKind::Table`, GTK `GtkColumnView`): virtualized table for long lists. Columns with
+  title, width, minimum width, alignment and stretch; rows with an id (selection and events follow the id
+  across reloads and sorting, scroll position is kept). Sorting by header click with an arrow, done in the
+  core per column kind (`SortKind::Text` in German order with natural numbers, `Number`, `Date`) or by a
+  separate sort key per cell (`Row::sort_key`). Selection and activation (double click, Enter), selection by
+  code, type-ahead, row colour, context menu. New types `Column`, `Row`, `Align`, `SortKind`, `SortOrder`;
+  example `table`.
+
 ## [0.4.3] – 2026-12-06
 
 ### Added

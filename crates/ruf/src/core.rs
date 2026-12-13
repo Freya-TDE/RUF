@@ -31,6 +31,7 @@ use crate::geometry::Point;
 use crate::geometry::{Rect, Size};
 use crate::menu::{Menu, MenuBar};
 use crate::style::Color;
+use crate::table::{Column, Row, SortOrder};
 use crate::text::{HighlightRule, highlight};
 use crate::tree::{TreeItem, visible_rows};
 
@@ -78,6 +79,9 @@ pub enum WidgetKind {
     /// Bildergalerie in einem Scrollbereich: Zeile, Spalte oder Raster,
     /// ein Bild ist auswählbar.
     ImageGallery = 20,
+    /// Tabelle mit Spalten, sortierbar, virtualisiert (nur sichtbare Zeilen
+    /// werden erzeugt); Zeilen haben eine Kennung.
+    Table = 21,
 }
 
 impl WidgetKind {
@@ -148,6 +152,9 @@ pub(crate) enum Notify {
     /// Registerkarte: Seite `von` wurde auf den Reiter `nach` gezogen; der Kern
     /// verschiebt sie und meldet es danach.
     TabMove(i32, i32),
+    /// Tabelle: Klick auf den Kopf der Spalte `n` (Sortierung, vom Toolkit
+    /// angezeigt); der Kern sortiert die Zeilen.
+    TableSort(usize, SortOrder),
 }
 
 type Callback<F> = Rc<RefCell<F>>;
@@ -229,12 +236,11 @@ impl Signal {
                 )
             }
             Signal::Resized | Signal::CloseRequested => true,
-            Signal::Mouse => matches!(kind, K::Canvas | K::CodeEditor | K::TreeView),
+            Signal::Mouse => matches!(kind, K::Canvas | K::CodeEditor | K::TreeView | K::Table),
             Signal::Key | Signal::TextInput => kind == K::Canvas,
             Signal::Menu | Signal::MaximizeRequested => kind == K::Window,
-            Signal::TreeSelected | Signal::TreeActivated | Signal::TreeToggled => {
-                kind == K::TreeView
-            }
+            Signal::TreeSelected | Signal::TreeActivated => matches!(kind, K::TreeView | K::Table),
+            Signal::TreeToggled => kind == K::TreeView,
             Signal::Gutter => kind == K::CodeEditor,
             Signal::Drop => matches!(kind, K::Canvas | K::Window | K::Container | K::TabView),
             Signal::ContextMenu | Signal::DragCancelled => true,
@@ -288,10 +294,17 @@ pub(crate) struct Node {
     pub marked: Option<(usize, Color)>,
     /// Was eine Zeichenfläche malt.
     pub shapes: Vec<Shape>,
-    /// Knoten einer Baumansicht und die Kennungen der sichtbaren Zeilen.
+    /// Knoten einer Baumansicht und die Kennungen der sichtbaren Zeilen
+    /// (auch die angezeigten Zeilen einer Tabelle, in Anzeigereihenfolge).
     pub tree: Vec<TreeItem>,
     pub tree_rows: Vec<String>,
     pub tree_selected: Option<String>,
+    /// Spalten, Zeilen (wie geliefert), angezeigte Zeilen (sortiert) und
+    /// Sortierung einer Tabelle.
+    pub table_columns: Vec<Column>,
+    pub table_rows: Vec<std::rc::Rc<Row>>,
+    pub table_shown: Vec<std::rc::Rc<Row>>,
+    pub table_sort: Option<(usize, SortOrder)>,
     /// Menüleiste eines Fensters.
     pub menu_bar: MenuBar,
     /// Sprache und Zeilenmarken eines Code-Editors.
@@ -485,6 +498,10 @@ fn new_node(kind: WidgetKind, native: Native, parent: Option<Id>, geometry: Rect
         tree: Vec::new(),
         tree_rows: Vec::new(),
         tree_selected: None,
+        table_columns: Vec::new(),
+        table_rows: Vec::new(),
+        table_shown: Vec::new(),
+        table_sort: None,
         menu_bar: Vec::new(),
         language: String::new(),
         line_marks: Vec::new(),
@@ -1009,14 +1026,20 @@ pub(crate) fn notify(id: Id, event: Notify) {
             fire_clicked(id);
         }
         Notify::Changed => {
-            if get(id, |n| n.kind) == Some(WidgetKind::TreeView) {
+            if matches!(
+                get(id, |n| n.kind),
+                Some(WidgetKind::TreeView | WidgetKind::Table)
+            ) {
                 tree_sync(id);
             } else {
                 sync(id);
             }
         }
         Notify::Activated => {
-            if get(id, |n| n.kind) == Some(WidgetKind::TreeView) {
+            if matches!(
+                get(id, |n| n.kind),
+                Some(WidgetKind::TreeView | WidgetKind::Table)
+            ) {
                 if let Some(item) = get(id, |n| n.tree_selected.clone()).flatten() {
                     fire_string(id, item, |h| match h {
                         Handler::TreeActivated(f) => Some(f.clone()),
@@ -1042,10 +1065,22 @@ pub(crate) fn notify(id: Id, event: Notify) {
             }),
             |f| f(event),
         ),
+        Notify::Text(text) if get(id, |n| n.kind) == Some(WidgetKind::Table) => {
+            table_typeahead(id, &text);
+        }
         Notify::Text(text) => fire_string(id, text, |h| match h {
             Handler::TextInput(f) => Some(f.clone()),
             _ => None,
         }),
+        Notify::TableSort(column, order) => {
+            let sort = Some((column, order));
+            update(id, |n| n.table_sort = sort);
+            // Nur diese Spalte zeigt einen Pfeil.
+            if let Some((native, _)) = native(id) {
+                setter(|| Platform::set_table_sort(&native, sort));
+            }
+            refresh_table(id, true);
+        }
         Notify::Menu(item) => fire_string(id, item, |h| match h {
             Handler::Menu(f) => Some(f.clone()),
             _ => None,
@@ -1849,14 +1884,110 @@ pub(crate) fn toggle_tree_item(id: Id, item: &str) -> bool {
 
 /// Wählt einen Knoten aus (`None` = keine Auswahl); feuert die Auswahl.
 pub(crate) fn select_tree_item(id: Id, item: Option<&str>) {
-    let Some((native, WidgetKind::TreeView)) = native(id) else {
+    let Some((native, kind @ (WidgetKind::TreeView | WidgetKind::Table))) = native(id) else {
         return;
     };
     let index = item
         .and_then(|item| get(id, |n| n.tree_rows.iter().position(|r| r == item)).flatten())
         .map_or(-1, |i| i as i32);
-    setter(|| Platform::set_current_index(&native, WidgetKind::TreeView, index));
+    setter(|| {
+        Platform::set_current_index(&native, kind, index);
+        if kind == WidgetKind::Table && index >= 0 {
+            Platform::table_scroll_to(&native, index as usize);
+        }
+    });
     tree_sync(id);
+}
+
+// --- Tabelle ------------------------------------------------------------------------------
+
+/// Sortiert die Zeilen, zeigt sie und stellt die Auswahl wieder her (über die
+/// Kennung). Verschwindet die gewählte Zeile, meldet die Tabelle „keine Auswahl“.
+/// `reveal`: die Auswahl in den sichtbaren Bereich holen.
+fn refresh_table(id: Id, reveal: bool) {
+    let Some((native, WidgetKind::Table)) = native(id) else {
+        return;
+    };
+    let Some((shown, selected)) = get(id, |n| {
+        let order = crate::table::order(&n.table_columns, &n.table_rows, n.table_sort);
+        let shown: Vec<std::rc::Rc<Row>> =
+            order.into_iter().map(|i| n.table_rows[i].clone()).collect();
+        (shown, n.tree_selected.clone())
+    }) else {
+        return;
+    };
+    let index = selected
+        .as_ref()
+        .and_then(|s| shown.iter().position(|r| &r.id == s))
+        .map_or(-1, |i| i as i32);
+    update(id, |n| {
+        n.tree_rows = shown.iter().map(|r| r.id.clone()).collect();
+        n.table_shown = shown.clone();
+    });
+    setter(|| {
+        Platform::set_table_rows(&native, &shown);
+        Platform::set_current_index(&native, WidgetKind::Table, index);
+        if reveal && index >= 0 {
+            Platform::table_scroll_to(&native, index as usize);
+        }
+    });
+    tree_sync(id);
+}
+
+pub(crate) fn set_table_columns(id: Id, columns: Vec<Column>) {
+    let Some((native, WidgetKind::Table)) = native(id) else {
+        return;
+    };
+    let sort = update(id, |n| {
+        if n.table_sort.is_some_and(|(c, _)| c >= columns.len()) {
+            n.table_sort = None;
+        }
+        n.table_columns = columns.clone();
+        n.table_sort
+    })
+    .flatten();
+    setter(|| {
+        Platform::set_table_columns(&native, &columns);
+        Platform::set_table_sort(&native, sort);
+    });
+    refresh_table(id, false);
+}
+
+pub(crate) fn set_table_rows(id: Id, rows: Vec<Row>) {
+    update(id, |n| {
+        n.table_rows = rows.into_iter().map(std::rc::Rc::new).collect()
+    });
+    refresh_table(id, false);
+}
+
+/// Sortierung per Code (`None` = Reihenfolge wie geliefert).
+pub(crate) fn sort_table(id: Id, sort: Option<(usize, SortOrder)>) {
+    let Some((native, WidgetKind::Table)) = native(id) else {
+        return;
+    };
+    let sort = sort.filter(|(c, _)| get(id, |n| *c < n.table_columns.len()) == Some(true));
+    update(id, |n| n.table_sort = sort);
+    setter(|| Platform::set_table_sort(&native, sort));
+    refresh_table(id, true);
+}
+
+/// Typeahead: wählt die erste Zeile ab der Auswahl, deren Text in der
+/// sortierten Spalte (sonst der ersten) mit `prefix` beginnt.
+fn table_typeahead(id: Id, prefix: &str) {
+    let Some(found) = get(id, |n| {
+        let column = n.table_sort.map_or(0, |(c, _)| c);
+        let start = n
+            .tree_selected
+            .as_ref()
+            .and_then(|s| n.tree_rows.iter().position(|r| r == s))
+            .unwrap_or(0);
+        crate::table::find_prefix(&n.table_shown, column, prefix, start)
+            .map(|i| n.tree_rows[i].clone())
+    })
+    .flatten() else {
+        return;
+    };
+    select_tree_item(id, Some(&found));
 }
 
 /// Gleicht die Auswahl der Baumansicht ab und feuert bei Änderung.

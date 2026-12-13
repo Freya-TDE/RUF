@@ -34,6 +34,7 @@ use crate::geometry::Point;
 use crate::geometry::{Rect, Size};
 use crate::menu::{Menu, MenuBar, MenuEntry};
 use crate::style::{Color, Style};
+use crate::table::{Align, Column, Row, SortKind, SortOrder};
 use crate::text::{Key, KeySpec, Span, looks_like_markup, markup_to_pango};
 use crate::tree::TreeRow;
 
@@ -223,6 +224,7 @@ pub enum Inner {
         input: gtk::IMMulticontext,
     },
     Tree(gtk::ListBox),
+    Table(Rc<TableState>),
     Code(sourceview5::View),
     Picture(gtk::Picture),
     Gallery {
@@ -239,6 +241,24 @@ pub struct GalleryState {
     fit: ImageFit,
     gallery: crate::Gallery,
 }
+
+/// Tabelle: `GtkColumnView` über einer Liste der Zeilen. Die Ansicht ist
+/// virtualisiert (nur sichtbare Zeilen haben Widgets); sortiert wird im Kern,
+/// die Spalten tragen nur eine Sortierung, die nichts tut, damit GTK den Pfeil
+/// im Kopf zeigt und Klicks meldet.
+pub struct TableState {
+    view: gtk::ColumnView,
+    store: gio::ListStore,
+    selection: gtk::SingleSelection,
+    scroll: gtk::ScrolledWindow,
+    /// Getippte Zeichen (Typeahead) und der Zeitgeber, der sie wieder leert.
+    typed: RefCell<(String, Option<glib::SourceId>)>,
+    /// Ausstehendes Wiederherstellen der Scrollposition nach neuen Zeilen.
+    restore: RefCell<Option<glib::SourceId>>,
+}
+
+/// Pause, nach der Tippen in der Tabelle eine neue Suche beginnt.
+const TYPEAHEAD_PAUSE: Duration = Duration::from_millis(1000);
 
 #[derive(Default)]
 pub struct ProgressState {
@@ -1116,6 +1136,50 @@ impl Backend for Gtk {
                 list.add_controller(click);
                 (scroll.upcast(), None, Inner::Tree(list))
             }
+            WidgetKind::Table => {
+                let store = gio::ListStore::new::<glib::BoxedAnyObject>();
+                let selection = gtk::SingleSelection::new(Some(store.clone()));
+                selection.set_autoselect(false);
+                selection.set_can_unselect(true);
+                selection.set_selected(gtk::INVALID_LIST_POSITION);
+                let view = gtk::ColumnView::new(Some(selection.clone()));
+                view.set_show_column_separators(true);
+                view.set_reorderable(false);
+                view.add_css_class("ruf-table");
+                install_table_css();
+                selection.connect_selected_notify(move |_| notify(id, Notify::Changed));
+                // Doppelklick und Enter.
+                view.connect_activate(move |_, _| notify(id, Notify::Activated));
+                if let Some(sorter) = view.sorter().and_downcast::<gtk::ColumnViewSorter>() {
+                    sorter.connect_changed(move |sorter, _| {
+                        let Some(index) = sorter
+                            .primary_sort_column()
+                            .and_then(|c| c.id())
+                            .and_then(|i| i.parse::<usize>().ok())
+                        else {
+                            return;
+                        };
+                        let order = match sorter.primary_sort_order() {
+                            gtk::SortType::Descending => SortOrder::Descending,
+                            _ => SortOrder::Ascending,
+                        };
+                        notify(id, Notify::TableSort(index, order));
+                    });
+                }
+                let scroll = gtk::ScrolledWindow::new();
+                scroll.set_child(Some(&view));
+                scroll.set_has_frame(true);
+                let state = Rc::new(TableState {
+                    view: view.clone(),
+                    store,
+                    selection,
+                    scroll: scroll.clone(),
+                    typed: RefCell::default(),
+                    restore: RefCell::default(),
+                });
+                view.add_controller(typeahead(id, &state));
+                (scroll.upcast(), None, Inner::Table(state))
+            }
             WidgetKind::Image => {
                 let picture = gtk::Picture::new();
                 picture.set_can_shrink(true);
@@ -1298,6 +1362,7 @@ impl Backend for Gtk {
             Inner::Text { view, .. } => view.clone().upcast(),
             Inner::Code(view) => view.clone().upcast(),
             Inner::List(l) | Inner::Tree(l) => l.clone().upcast(),
+            Inner::Table(t) => t.view.clone().upcast(),
             _ => native.outer.clone(),
         };
         widget.type_().name().to_owned()
@@ -1787,6 +1852,9 @@ impl Backend for Gtk {
                 Some(child) if index >= 0 => flow.select_child(&child),
                 _ => flow.unselect_all(),
             },
+            Inner::Table(t) => t
+                .selection
+                .set_selected(u32::try_from(index).unwrap_or(gtk::INVALID_LIST_POSITION)),
             _ => {}
         }
     }
@@ -1807,6 +1875,10 @@ impl Backend for Gtk {
                 .first()
                 .map(|c| c.index())
                 .unwrap_or(-1),
+            Inner::Table(t) => match t.selection.selected() {
+                gtk::INVALID_LIST_POSITION => -1,
+                i => i as i32,
+            },
             _ => -1,
         }
     }
@@ -2422,6 +2494,188 @@ impl Backend for Gtk {
                 line.append(&badge_label);
             }
             list.append(&line);
+        }
+    }
+
+    fn set_table_columns(native: &GtkNative, columns: &[Column]) {
+        let Inner::Table(t) = &native.inner else {
+            return;
+        };
+        let id = native.id;
+        while let Some(column) = t
+            .view
+            .columns()
+            .item(0)
+            .and_downcast::<gtk::ColumnViewColumn>()
+        {
+            t.view.remove_column(&column);
+        }
+        for (index, spec) in columns.iter().enumerate() {
+            let factory = gtk::SignalListItemFactory::new();
+            let xalign = match spec.align {
+                Align::Left => 0.0,
+                Align::Center => 0.5,
+                Align::Right => 1.0,
+            };
+            let selection = t.selection.downgrade();
+            let outer = t.scroll.downgrade();
+            factory.connect_setup(move |_, item| {
+                let Some(item) = item.downcast_ref::<gtk::ListItem>() else {
+                    return;
+                };
+                let label = gtk::Label::new(None);
+                label.set_xalign(xalign);
+                label.set_hexpand(true);
+                label.set_ellipsize(pango::EllipsizeMode::End);
+                label.set_margin_start(4);
+                label.set_margin_end(4);
+                // Rechtsklick wählt die Zeile und meldet sich als Mausereignis
+                // (Koordinaten relativ zur Tabelle) – wie bei der Baumansicht.
+                let click = gtk::GestureClick::new();
+                click.set_button(gdk::BUTTON_SECONDARY);
+                let row = item.downgrade();
+                let (selection, outer) = (selection.clone(), outer.clone());
+                click.connect_pressed(move |g, _, x, y| {
+                    let (Some(row), Some(selection)) = (row.upgrade(), selection.upgrade()) else {
+                        return;
+                    };
+                    selection.set_selected(row.position());
+                    let at = outer.upgrade().zip(g.widget()).and_then(|(outer, cell)| {
+                        cell.compute_point(&outer, &gtk::graphene::Point::new(x as f32, y as f32))
+                    });
+                    let (x, y) = at.map_or((x, y), |p| (f64::from(p.x()), f64::from(p.y())));
+                    notify(
+                        id,
+                        Notify::Mouse(MouseEvent {
+                            action: MouseAction::Pressed,
+                            x: x as i32,
+                            y: y as i32,
+                            button: 3,
+                            modifiers: modifiers(g.current_event_state()),
+                        }),
+                    );
+                });
+                label.add_controller(click);
+                item.set_child(Some(&label));
+            });
+            factory.connect_bind(move |_, item| {
+                let Some(item) = item.downcast_ref::<gtk::ListItem>() else {
+                    return;
+                };
+                let (Some(label), Some(row)) = (
+                    item.child().and_downcast::<gtk::Label>(),
+                    item.item().and_downcast::<glib::BoxedAnyObject>(),
+                ) else {
+                    return;
+                };
+                let row = row.borrow::<Rc<Row>>();
+                label.set_text(row.cell(index));
+                let attributes = row.color.map(|c| {
+                    let list = pango::AttrList::new();
+                    list.insert(pango::AttrColor::new_foreground(
+                        u16::from(c.r) * 257,
+                        u16::from(c.g) * 257,
+                        u16::from(c.b) * 257,
+                    ));
+                    list
+                });
+                label.set_attributes(attributes.as_ref());
+            });
+            let column = gtk::ColumnViewColumn::new(Some(&spec.title), Some(factory));
+            column.set_id(Some(&index.to_string()));
+            column.set_resizable(spec.resizable);
+            column.set_expand(spec.stretch);
+            if spec.width > 0 {
+                column.set_fixed_width(spec.width.max(spec.min_width));
+            }
+            let min = spec.min_width;
+            column.connect_fixed_width_notify(move |c| {
+                let width = c.fixed_width();
+                if width >= 0 && width < min {
+                    c.set_fixed_width(min);
+                }
+            });
+            if spec.sort != SortKind::None {
+                // Sortiert wird im Kern; diese Sortierung lässt alles, wie es ist.
+                column.set_sorter(Some(&gtk::CustomSorter::new(|_, _| gtk::Ordering::Equal)));
+            }
+            t.view.append_column(&column);
+        }
+    }
+
+    fn set_table_rows(native: &GtkNative, rows: &[Rc<Row>]) {
+        let Inner::Table(t) = &native.inner else {
+            return;
+        };
+        let adjustment = t.scroll.vadjustment();
+        let value = adjustment.value();
+        let objects: Vec<glib::BoxedAnyObject> = rows
+            .iter()
+            .map(|r| glib::BoxedAnyObject::new(r.clone()))
+            .collect();
+        t.store.splice(0, t.store.n_items(), &objects);
+        // Die Scrollposition bleibt; GTK misst die neuen Zeilen erst später,
+        // darum noch einmal, sobald die Ansicht wieder ruht.
+        adjustment.set_value(value);
+        if let Some(old) = t.restore.borrow_mut().take() {
+            old.remove();
+        }
+        let state = Rc::downgrade(t);
+        let source = glib::idle_add_local_once(move || {
+            if let Some(state) = state.upgrade() {
+                state.restore.borrow_mut().take();
+                state.scroll.vadjustment().set_value(value);
+            }
+        });
+        *t.restore.borrow_mut() = Some(source);
+    }
+
+    fn set_table_sort(native: &GtkNative, sort: Option<(usize, SortOrder)>) {
+        let Inner::Table(t) = &native.inner else {
+            return;
+        };
+        let column = sort.and_then(|(index, _)| {
+            t.view
+                .columns()
+                .item(index as u32)
+                .and_downcast::<gtk::ColumnViewColumn>()
+        });
+        let order = match sort {
+            Some((_, SortOrder::Descending)) => gtk::SortType::Descending,
+            _ => gtk::SortType::Ascending,
+        };
+        // GTK merkt sich frühere Spalten als zweite Ebene und zeigt auch für
+        // sie einen Pfeil; sortiert wird aber nur nach einer.
+        t.view.sort_by_column(None, gtk::SortType::Ascending);
+        if column.is_some() {
+            t.view.sort_by_column(column.as_ref(), order);
+        }
+    }
+
+    fn table_scroll_to(native: &GtkNative, index: usize) {
+        let Inner::Table(t) = &native.inner else {
+            return;
+        };
+        // Ein ausstehendes Wiederherstellen der alten Lage würde das überschreiben.
+        if let Some(old) = t.restore.borrow_mut().take() {
+            old.remove();
+        }
+        // Den Tastaturfokus nur mitnehmen, wenn er schon in der Tabelle ist
+        // (Typeahead, Pfeiltasten gehen dann von der Zeile aus weiter); sonst
+        // bliebe er z. B. einem Eingabefeld nicht erhalten.
+        let focused = t
+            .view
+            .root()
+            .and_then(|root| root.focus())
+            .is_some_and(|f| f == *t.view.upcast_ref::<gtk::Widget>() || f.is_ancestor(&t.view));
+        let flags = if focused {
+            gtk::ListScrollFlags::FOCUS | gtk::ListScrollFlags::SELECT
+        } else {
+            gtk::ListScrollFlags::NONE
+        };
+        if (index as u32) < t.store.n_items() {
+            t.view
+                .scroll_to(index as u32, None::<&gtk::ColumnViewColumn>, flags, None);
         }
     }
 
@@ -3153,6 +3407,72 @@ fn draw_shapes(area: &gtk::DrawingArea, cr: &gtk::cairo::Context, shapes: &[Shap
             Shape::Image { rect, image, fit } => draw_image(cr, *rect, image, *fit),
         }
     }
+}
+
+/// Sortierpfeil im Spaltenkopf der Tabelle. Nicht jedes Thema zeichnet ihn
+/// (z. B. GTK mit den Farben von KDE): darum gibt RUF das Symbol selbst vor.
+fn install_table_css() {
+    thread_local! {
+        static INSTALLED: Cell<bool> = const { Cell::new(false) };
+    }
+    if INSTALLED.replace(true) {
+        return;
+    }
+    let Some(display) = gdk::Display::default() else {
+        return;
+    };
+    let provider = gtk::CssProvider::new();
+    provider.load_from_string(
+        "columnview.ruf-table header button sort-indicator { min-width: 16px; min-height: 16px; }\n\
+         columnview.ruf-table header button sort-indicator.ascending { -gtk-icon-source: -gtk-icontheme('pan-up-symbolic'); }\n\
+         columnview.ruf-table header button sort-indicator.descending { -gtk-icon-source: -gtk-icontheme('pan-down-symbolic'); }\n",
+    );
+    gtk::style_context_add_provider_for_display(
+        &display,
+        &provider,
+        gtk::STYLE_PROVIDER_PRIORITY_APPLICATION,
+    );
+}
+
+/// Typeahead der Tabelle: getippte Zeichen sammeln und als `Notify::Text`
+/// melden; nach einer Pause beginnt die Suche neu. Leertaste allein bleibt
+/// bei GTK (Auswahl), Tasten mit Strg/Alt ebenso.
+fn typeahead(id: Id, state: &Rc<TableState>) -> gtk::EventControllerKey {
+    let keys = gtk::EventControllerKey::new();
+    keys.set_propagation_phase(gtk::PropagationPhase::Capture);
+    let state = Rc::downgrade(state);
+    keys.connect_key_pressed(move |_, key, _, mods| {
+        let blocked = gdk::ModifierType::CONTROL_MASK
+            | gdk::ModifierType::ALT_MASK
+            | gdk::ModifierType::SUPER_MASK
+            | gdk::ModifierType::META_MASK;
+        let (Some(c), Some(table)) = (key.to_unicode(), state.upgrade()) else {
+            return glib::Propagation::Proceed;
+        };
+        if mods.intersects(blocked) || c.is_control() {
+            return glib::Propagation::Proceed;
+        }
+        let prefix = {
+            let mut typed = table.typed.borrow_mut();
+            if c == ' ' && typed.0.is_empty() {
+                return glib::Propagation::Proceed;
+            }
+            typed.0.push(c);
+            if let Some(old) = typed.1.take() {
+                old.remove();
+            }
+            let later = Rc::downgrade(&table);
+            typed.1 = Some(glib::timeout_add_local_once(TYPEAHEAD_PAUSE, move || {
+                if let Some(table) = later.upgrade() {
+                    *table.typed.borrow_mut() = (String::new(), None);
+                }
+            }));
+            typed.0.clone()
+        };
+        notify(id, Notify::Text(prefix));
+        glib::Propagation::Stop
+    });
+    keys
 }
 
 fn modifiers(state: gdk::ModifierType) -> Modifiers {

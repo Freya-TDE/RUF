@@ -4,7 +4,7 @@
 //! driving a real GTK 4 widget on Linux, Windows and macOS – window, panel,
 //! button, label, text field, check box, radio button, group box, text area,
 //! combo box, list, spin box, slider, progress bar, tabs, scroll area,
-//! canvas, tree view and a code editor (GtkSourceView). Start with
+//! canvas, tree view, table and a code editor (GtkSourceView). Start with
 //! `use rncl::prelude::*;` (see the example below and the repository's
 //! `examples/`).
 //!
@@ -32,6 +32,7 @@
 //! | [`RnclScrollView`] | `GtkScrolledWindow` | ja (Inhalt) |
 //! | [`RnclCanvas`] | `GtkDrawingArea` | nein |
 //! | [`RnclTreeView`] | `GtkListBox` (eingerückt) | nein |
+//! | [`RnclTable`] | `GtkColumnView` (virtualisiert, sortierbar) | nein |
 //! | [`RnclCodeEditor`] | `GtkSourceView` | nein |
 //! | [`RnclImageBox`] | `GtkPicture` | nein |
 //! | [`RnclImageScrollBox`] | `GtkFlowBox` im `GtkScrolledWindow` | nein |
@@ -78,6 +79,7 @@ mod slider;
 mod spin_box;
 mod splitter;
 mod tab_view;
+mod table;
 mod text_area;
 mod text_field;
 mod tree_view;
@@ -101,6 +103,7 @@ pub use slider::RnclSlider;
 pub use spin_box::RnclSpinBox;
 pub use splitter::{RnclSplitter, SPLITTER_SIZE};
 pub use tab_view::RnclTabView;
+pub use table::RnclTable;
 pub use text_area::RnclTextArea;
 pub use text_field::RnclTextField;
 pub use tree_view::RnclTreeView;
@@ -130,6 +133,7 @@ pub fn register_all(registry: &mut ComponentRegistry) -> Result<(), RegistryErro
     registry.register(RnclScrollView::info())?;
     registry.register(RnclCanvas::info())?;
     registry.register(RnclTreeView::info())?;
+    registry.register(RnclTable::info())?;
     registry.register(RnclCodeEditor::info())?;
     registry.register(RnclSplitter::info())?;
     registry.register(RnclImageBox::info())?;
@@ -150,12 +154,12 @@ pub mod prelude {
         RnclButton, RnclCanvas, RnclCheckBox, RnclCodeEditor, RnclComboBox, RnclGroupBox,
         RnclImageBox, RnclImageScrollBox, RnclLabel, RnclListBox, RnclPanel, RnclProgressBar,
         RnclRadioButton, RnclScrollView, RnclSlider, RnclSpinBox, RnclSplitter, RnclTabView,
-        RnclTextArea, RnclTextField, RnclTreeView, RnclWindow,
+        RnclTable, RnclTextArea, RnclTextField, RnclTreeView, RnclWindow,
     };
     pub use ruf::prelude::*;
     pub use ruf::{
-        BreakpointKind, BreakpointMark, Completion, DiffKind, DiffMark, Elide, Fold, Gallery,
-        GalleryLayout, GutterClick, Image, ImageFit, KeyEvent, LineMark, MarkKind, Menu, MenuBar,
-        Modifiers, MouseAction, MouseEvent, Shape, TreeItem,
+        Align, BreakpointKind, BreakpointMark, Column, Completion, DiffKind, DiffMark, Elide, Fold,
+        Gallery, GalleryLayout, GutterClick, Image, ImageFit, KeyEvent, LineMark, MarkKind, Menu,
+        MenuBar, Modifiers, MouseAction, MouseEvent, Row, Shape, SortKind, SortOrder, TreeItem,
     };
 }

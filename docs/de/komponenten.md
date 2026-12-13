@@ -630,6 +630,58 @@ tree.on_context_menu(move |id, x, y| {
 Knoten werden über ihre Kennung angesprochen; die Auswahl bleibt beim Ersetzen
 der Knoten erhalten, solange ihr Knoten sichtbar ist.
 
+## `RnclTable` – Tabelle
+
+Nativ: GTK `GtkColumnView` · Kategorie *Input*
+
+Für lange Listen wie Kunden, Artikel oder Belege. Die Tabelle ist virtualisiert:
+nur die sichtbaren Zeilen bekommen Widgets, auch zehntausende Zeilen bleiben
+flüssig. Jede Zeile trägt eine Kennung (z. B. eine UUID); Auswahl und Ereignisse
+nennen sie.
+
+```rust
+let table = RnclTable::new(&panel);
+table.set_columns(vec![
+    Column::new("nr", "Kd.-Nr.").width(80).align(Align::Right).sort(SortKind::Number),
+    Column::new("name", "Name").width(220).stretch(),         // nimmt übrigen Platz
+    Column::new("seit", "Kunde seit").width(110).sort(SortKind::Date),
+    Column::new("offen", "Offen").width(100).min_width(60).align(Align::Right).sort(SortKind::Number),
+]);
+table.set_rows(vec![
+    Row::new(id, vec!["10001".into(), "Familie Schäfer".into(), "07.07.2021".into(), "1.234,56 €".into()])
+        .sort_key(3, "1234.56"),                     // sortiert nach dem Schlüssel, zeigt den Text
+    Row::new(id2, vec![/* … */]).with_color(Color::rgb(0xd0, 0x30, 0x30)), // z. B. überfällig
+]);
+table.on_selection_changed(|id: Option<String>| { /* Maske füllen */ });
+table.on_row_activated(|id| { /* Doppelklick / Enter: Bearbeiten öffnen */ });
+table.select(Some(&id));                 // z. B. nach dem Speichern wieder dieselbe Zeile
+table.sort_by(3, SortOrder::Descending); // wie ein Klick auf den Spaltenkopf
+```
+
+- **Spalten:** Titel, Breite, Mindestbreite, Ausrichtung (`Align::Right` für Beträge
+  und Nummern), `stretch()` für den übrigen Platz; die Breite lässt sich mit der Maus
+  ziehen (`fixed()` verhindert es).
+- **Sortieren:** Klick auf den Spaltenkopf sortiert, ein zweiter Klick dreht die
+  Richtung, ein Pfeil zeigt sie. Je Spalte `SortKind::Text` (deutsche Reihenfolge:
+  Ä wie A, ß wie ss, „Rechnung 2“ vor „Rechnung 10“), `Number` („1.234,56 €“,
+  „-3,5“), `Date` („13.12.2026“, „2026-12-13T14:30“) oder `None`. Leere oder nicht
+  lesbare Zellen stehen immer am Ende. Mit `Row::sort_key` sortiert eine Zelle nach
+  einem eigenen Schlüssel statt nach dem angezeigten Text – so sortiert die Tabelle
+  richtig, ohne die Typen des Programms zu kennen.
+- **Daten ersetzen:** `set_rows` füllt neu (z. B. beim Filtern während der Eingabe);
+  Sortierung, Scrollposition und Auswahl bleiben. Fehlt die gewählte Zeile danach,
+  meldet `on_selection_changed` `None`.
+- **Tastatur:** Pfeiltasten, Bild auf/ab, Pos1/Ende, Enter (wie Doppelklick) und
+  Typeahead: Tippen springt zur ersten passenden Zeile in der sortierten (sonst der
+  ersten) Spalte; nach einer Sekunde Pause beginnt die Suche neu.
+- **Kontextmenü:** `on_context_menu(|id, x, y| …)` wie bei der Baumansicht (die Zeile
+  ist dann gewählt).
+- Anker und Hell/Dunkel wie bei allen Komponenten.
+
+Noch nicht enthalten: Mehrfachauswahl, bearbeitbare Zellen, Spaltenzustand speichern
+(Breite, Reihenfolge, Sichtbarkeit), Fußzeile mit Summen. Beispiel:
+`cargo run -p rncl --example table` (20.000 Kunden mit Suchfeld).
+
 ## Gestaltung
 
 `set_style_sheet` (bzw. die Eigenschaft `style_sheet`) versteht auf allen Systemen
